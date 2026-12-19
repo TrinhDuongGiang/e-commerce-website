@@ -135,7 +135,7 @@ PHP extensions required by Laravel and the installed dependencies should also be
 ### 1. Clone the Repository
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
+git clone https://github.com/TrinhDuongGiang/e-commerce-website.git
 cd e-com
 ```
 
