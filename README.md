@@ -4,24 +4,6 @@ A web-based multi-vendor e-commerce system developed with Laravel 12. The applic
 
 The system covers the main e-commerce processes, including product browsing, shopping cart management, checkout, payment processing, order management, delivery operations, and product returns.
 
-## Screenshots
-
-<p align="center">
-  <img src="screenshots/homepage.png" alt="Storefront Homepage" width="100%" />
-</p>
-
-<p align="center">
-  <img src="screenshots/admin-dashboard.png" alt="Administrator Dashboard" width="100%" />
-</p>
-
-<p align="center">
-  <img src="screenshots/order-management.png" alt="Order Management" width="100%" />
-</p>
-
-<p align="center">
-  <img src="screenshots/categories.png" alt="Product Categories" width="100%" />
-</p>
-
 ## Key Features
 
 ### Customer
