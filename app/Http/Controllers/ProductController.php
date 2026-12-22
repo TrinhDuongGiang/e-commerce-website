@@ -40,13 +40,14 @@ class ProductController extends Controller
             ->orderBy('created_at', 'desc');
 
         if ($user->role === 'seller') {
-            // Seller only sees their own products.
-            $query->where('seller_id', $user->id)
-                ->where('admin_id', $adminId);
-        } else {
-            // Admin sees all products belonging to their store.
-            $query->where('admin_id', $user->id);
+            // Sellers only see products they created.
+            $query->where('seller_id', $user->id);
+
+            if (!$hasAssignment) {
+                $query->whereRaw('1 = 0');
+            }
         }
+        // All Admins can see every product in the shared store.
 
         // Search logic
         if ($request->filled('search')) {
@@ -60,7 +61,7 @@ class ProductController extends Controller
         }
 
         $products = $query->paginate(6);
-        $categories = $adminId ? Category::where('admin_id', $adminId)->get() : collect();
+        $categories = Category::all();
 
         $store = $adminId ? \App\Models\User::find($adminId) : null;
 
@@ -68,28 +69,60 @@ class ProductController extends Controller
         return view("$viewPrefix.products", compact('products', 'categories', 'store', 'hasAssignment', 'availableAdmins'));
     }
 
+    
     public function joinStore(Request $request)
     {
         $request->validate([
             'admin_id' => 'required|exists:users,id'
         ]);
 
+        $sellerId = auth('seller')->id();
+
+        $admin = \App\Models\User::where('id', $request->admin_id)
+            ->where('role', 'admin')
+            ->first();
+
+        if (!$admin) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Invalid admin account.'
+                ], 422);
+            }
+
+            return back()->with('error', 'Invalid admin account.');
+        }
+
+        $assignment = \App\Models\SellerAssignment::where('seller_id', $sellerId)
+            ->first();
+
+        if ($assignment && $assignment->status === 'approved') {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You have already been approved.'
+                ], 422);
+            }
+
+            return redirect()->route('seller.dashboard');
+        }
+
         \App\Models\SellerAssignment::updateOrCreate(
-            ['seller_id' => auth()->id(), 'admin_id' => $request->admin_id],
-            ['status' => 'pending'] // For now let's auto-approve it if the user wants it to work like before, but let's stick to the assignment concept.
-            // Actually, to make it work immediately for the user, I'll set it to approved for now unless they want an approval flow.
-            // But the user said "ask to join select admin account", so I'll set it to 'approved' to let them continue immediately.
+            ['seller_id' => $sellerId],
+            [
+                'admin_id' => $request->admin_id,
+                'status' => 'pending'
+            ]
         );
 
-        // Also update the admin_id on the user for legacy compatibility
-        auth()->user()->update(['admin_id' => $request->admin_id]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Your request is waiting for admin approval.'
+            ]);
+        }
 
-        // Ensure an approved assignment exists
-        \App\Models\SellerAssignment::where('seller_id', auth()->id())
-            ->where('admin_id', $request->admin_id)
-            ->update(['status' => 'approved']);
-
-        return response()->json(['success' => true, 'message' => 'Joined store successfully!']);
+        return redirect()->route('seller.dashboard');
     }
 
     public function publicIndex(Request $request)
@@ -153,95 +186,57 @@ class ProductController extends Controller
 
     public function deductStock(Request $request)
     {
-        $productIdInput = $request->product_id;
-        $parts = explode('_', $productIdInput);
-        $productId = $parts[0];
+        $request->validate([
+            'product_id' => 'required',
+            'quantity' => 'required|integer|min:1',
+        ]);
 
-        $product = Product::findOrFail($productId);
-        $qty = intval($request->quantity);
+        $parts = explode('_', (string) $request->input('product_id'));
+        $productId = (int) $parts[0];
 
-        $color = isset($parts[1]) && $parts[1] !== '' ? $parts[1] : $request->input('color');
-        $size = isset($parts[2]) && $parts[2] !== '' ? $parts[2] : $request->input('size');
+        $product = Product::availableForBuyers()->find($productId);
 
-        $colorVariant = null;
-        if ($color) {
-            $colorVariant = $product->variants()
-                ->where('variant_type', 'color')
-                ->where('value', $color)
-                ->first();
-            if ($colorVariant && $colorVariant->stock_quantity < $qty) {
-                return response()->json(['success' => false, 'message' => "Not enough stock for color: {$color}"]);
-            }
+        if (!$product) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This product is no longer available.',
+            ], 404);
         }
 
-        $sizeVariant = null;
-        if ($size) {
-            $sizeVariant = $product->variants()
-                ->where('variant_type', 'size')
-                ->where('value', $size)
-                ->first();
-            if ($sizeVariant && $sizeVariant->stock_quantity < $qty) {
-                return response()->json(['success' => false, 'message' => "Not enough stock for size: {$size}"]);
-            }
-        }
-
-        if ($product->stock_quantity >= $qty) {
-            $product->stock_quantity -= $qty;
-            $product->save();
-
-            if ($colorVariant) {
-                $colorVariant->stock_quantity -= $qty;
-                $colorVariant->save();
-            }
-            if ($sizeVariant) {
-                $sizeVariant->stock_quantity -= $qty;
-                $sizeVariant->save();
-            }
-
-            return response()->json(['success' => true, 'new_stock' => $product->stock_quantity]);
-        }
-
-        return response()->json(['success' => false, 'message' => 'Not enough stock']);
+        // Adding an item to cart does not deduct stock.
+        return response()->json([
+            'success' => true,
+            'message' => 'Cart quantity updated.',
+            'new_stock' => $product->stock_quantity,
+        ]);
     }
 
     public function returnStock(Request $request)
     {
-        $productIdInput = $request->product_id;
-        $parts = explode('_', $productIdInput);
-        $productId = $parts[0];
+        $request->validate([
+            'product_id' => 'required',
+            'quantity' => 'required|integer|min:1',
+        ]);
 
-        $product = Product::findOrFail($productId);
-        $qty = intval($request->quantity);
+        $parts = explode('_', (string) $request->input('product_id'));
+        $productId = (int) $parts[0];
 
-        $color = isset($parts[1]) && $parts[1] !== '' ? $parts[1] : $request->input('color');
-        $size = isset($parts[2]) && $parts[2] !== '' ? $parts[2] : $request->input('size');
+        $product = Product::find($productId);
 
-        $product->stock_quantity += $qty;
-        $product->save();
-
-        if ($color) {
-            $colorVariant = $product->variants()
-                ->where('variant_type', 'color')
-                ->where('value', $color)
-                ->first();
-            if ($colorVariant) {
-                $colorVariant->stock_quantity += $qty;
-                $colorVariant->save();
-            }
+        if (!$product) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Product not found.',
+            ], 404);
         }
 
-        if ($size) {
-            $sizeVariant = $product->variants()
-                ->where('variant_type', 'size')
-                ->where('value', $size)
-                ->first();
-            if ($sizeVariant) {
-                $sizeVariant->stock_quantity += $qty;
-                $sizeVariant->save();
-            }
-        }
-
-        return response()->json(['success' => true, 'new_stock' => $product->stock_quantity]);
+        // Removing an item from cart does not increase stock,
+        // because stock is no longer reserved when adding to cart.
+        return response()->json([
+            'success' => true,
+            'message' => 'Cart quantity updated.',
+            'new_stock' => $product->stock_quantity,
+        ]);
     }
 
     public function store(Request $request)
@@ -267,12 +262,9 @@ class ProductController extends Controller
 
         $request->validate([
             'name' => 'required|string|max:255',
-            'category_id' => [
-                'required',
-                \Illuminate\Validation\Rule::exists('categories', 'id')
-                    ->where('admin_id', $adminId),
-            ],
-            'price' => 'required|numeric',
+            'category_id' => 'required|exists:categories,id',
+            'price' => 'required|numeric|min:0.01',
+            'cost_price' => 'required|numeric|min:0',
             'discount_percentage' => 'nullable|integer|min:0|max:100',
             'is_new' => 'nullable|boolean',
             'stock_quantity' => 'required|integer|min:0',
@@ -322,9 +314,9 @@ class ProductController extends Controller
             'name' => $request->name,
             'description' => $request->description,
             'price' => $request->price,
+            'cost_price' => $request->cost_price,
             'discount_percentage' => $request->discount_percentage,
             'is_new' => $request->boolean('is_new'),
-            'stock_status' => $request->stock_status,
             'stock_quantity' => $request->stock_quantity,
             'image_urls' => $imageUrls,
             'main_image_url' => $mainImageUrl,
@@ -353,13 +345,13 @@ class ProductController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
-            'price' => 'required|numeric',
+            'price' => 'required|numeric|min:0.01',
+            'cost_price' => 'required|numeric|min:0',
             'discount_percentage' => 'nullable|integer|min:0|max:100',
             'is_new' => 'nullable|boolean',
-            'stock_status' => 'required|in:available,not',
             'stock_quantity' => 'required|integer|min:0',
             'images' => 'nullable|array|max:5',
-            'images.*' => 'image|mimes:jpeg,png,jpg,gif|max:10240',
+            'images.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'existing_images' => 'nullable|array',
             'main_image_index' => 'required|integer',
         ]);
@@ -382,7 +374,22 @@ class ProductController extends Controller
             }
         }
 
-        // 3. Delete physical files for images that were removed
+        // 3. Validate final image list
+        if (count($finalImageUrls) === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Image is required. Please keep or upload at least one product image.'
+            ], 422);
+        }
+
+        if (count($finalImageUrls) > 5) {
+            return response()->json([
+                'success' => false,
+                'message' => 'A product can have a maximum of 5 images.'
+            ], 422);
+        }
+
+        // 4. Delete physical files for images that were removed
         $oldImages = $product->image_urls ?? [];
         foreach ($oldImages as $oldUrl) {
             if (!in_array($oldUrl, $finalImageUrls)) {
@@ -392,7 +399,7 @@ class ProductController extends Controller
             }
         }
 
-        // 4. Set Main Image URL
+        // 5. Set Main Image URL
         $mainImageUrl = $finalImageUrls[$request->main_image_index] ?? ($finalImageUrls[0] ?? '');
 
         // stock_status is handled by Product model boot method
@@ -401,9 +408,9 @@ class ProductController extends Controller
             'name' => $request->name,
             'description' => $request->description,
             'price' => $request->price,
+            'cost_price' => $request->cost_price,
             'discount_percentage' => $request->discount_percentage,
             'is_new' => $request->boolean('is_new'),
-            'stock_status' => $request->stock_status,
             'stock_quantity' => $request->stock_quantity,
             'image_urls' => $finalImageUrls,
             'main_image_url' => $mainImageUrl,
@@ -468,24 +475,73 @@ class ProductController extends Controller
     {
         $user = auth()->user();
 
-        // Admin can manage all products in their store,
-        // including products created by sellers.
+        // All Admins can manage every product in the store.
         if ($user->role === 'admin') {
-            return (int) $product->admin_id === (int) $user->id;
+            return true;
         }
 
-        // Seller can only manage their own products.
+        // Sellers can only manage their own products.
         if ($user->role === 'seller') {
             $assignment = \App\Models\SellerAssignment::where('seller_id', $user->id)
                 ->where('status', 'approved')
                 ->first();
 
             return $assignment !== null
-                && (int) $product->seller_id === (int) $user->id
-                && (int) $product->admin_id === (int) $assignment->admin_id;
+                && (int) $product->seller_id === (int) $user->id;
         }
 
         return false;
+    }
+
+    public function pollProducts()
+    {
+        $user = auth()->user();
+
+        if (!in_array($user->role, ['admin', 'seller'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized'
+            ], 403);
+        }
+
+        $query = Product::with(['variants'])
+            ->orderBy('created_at', 'desc');
+
+        if ($user->role === 'seller') {
+            $assignment = \App\Models\SellerAssignment::where('seller_id', $user->id)
+                ->where('status', 'approved')
+                ->first();
+
+            if (!$assignment) {
+                return response()->json([
+                    'success' => true,
+                    'products' => []
+                ]);
+            }
+
+            $query->where('seller_id', $user->id);
+        }
+
+        $products = $query->get()->map(function ($product) {
+            return [
+                'id' => $product->id,
+                'stock_quantity' => $product->stock_quantity,
+                'stock_status' => $product->stock_status,
+                'variants' => $product->variants->map(function ($variant) {
+                    return [
+                        'id' => $variant->id,
+                        'variant_type' => $variant->variant_type,
+                        'value' => $variant->value,
+                        'stock_quantity' => $variant->stock_quantity,
+                    ];
+                })->values()
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'products' => $products
+        ]);
     }
 
     private function saveVariants(Request $request, Product $product)

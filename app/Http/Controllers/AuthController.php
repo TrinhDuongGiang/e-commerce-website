@@ -657,7 +657,7 @@ class AuthController extends Controller
             \App\Models\SellerAssignment::create([
                 'seller_id' => $user->id,
                 'admin_id' => $user->admin_id,
-                'status' => 'approved'
+                'status' => 'pending'
             ]);
         }
 

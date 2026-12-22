@@ -635,10 +635,97 @@
             width: 20px;
             height: 20px;
         }
+
+        /* PRODUCT FORM TOAST */
+        .product-toast-container {
+            position: fixed;
+            top: 25px;
+            right: 25px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .product-toast {
+            min-width: 300px;
+            max-width: 420px;
+            padding: 16px 20px;
+            border-radius: 12px;
+            background: #111827;
+            color: #fff;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            animation: productToastIn 0.3s ease;
+        }
+
+        .product-toast.success {
+            border-left: 4px solid #22C55E;
+        }
+
+        .product-toast.error {
+            border-left: 4px solid #EF4444;
+        }
+
+        .product-toast-content {
+            flex: 1;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .product-toast-title {
+            font-weight: 700;
+            margin-bottom: 3px;
+        }
+
+        .product-toast-message {
+            color: #E5E7EB;
+        }
+
+        .product-toast-close {
+            background: transparent;
+            border: none;
+            color: #9CA3AF;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 0;
+            line-height: 1;
+        }
+
+        .product-toast-close:hover {
+            color: white;
+        }
+
+        @keyframes productToastIn {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes productToastOut {
+            to {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+        }
+
+        /* Hide size price adjustment input */
+        #sizeVariantsContainer input[name="size_prices[]"] {
+            display: none !important;
+        }
     </style>
 @endsection
 
 @section('content')
+    <div class="product-toast-container" id="productToastContainer"></div>
+   
     <div class="page-header">
         <div class="page-title">
             <h1>Products Catalog</h1>
@@ -682,7 +769,7 @@
             </thead>
             <tbody>
                 @forelse($products as $product)
-                    <tr>
+                    <tr data-product-id="{{ $product->id }}">
                         <td>
                             <div class="product-info">
                                 <img src="{{ asset($product->main_image_url) }}" class="product-img" alt="{{ $product->name }}">
@@ -713,9 +800,16 @@
                                 </div>
                             </div>
                         </td>
-                        <td>{{ $product->stock_quantity }}</td>
                         <td>
-                            <span class="status-badge status-{{ $product->stock_status }}">
+                            <span data-stock-value="{{ $product->id }}">
+                                {{ $product->stock_quantity }}
+                            </span>
+                        </td>
+                        <td>
+                            <span
+                                class="status-badge status-{{ $product->stock_status }}"
+                                data-stock-status="{{ $product->id }}"
+                            >
                                 {{ ucfirst($product->stock_status) }}
                             </span>
                         </td>
@@ -850,6 +944,14 @@
                             <label class="form-label">Regular Price ({{ currency_symbol() }})</label>
                             <input type="number" name="price" step="0.01" class="form-input" placeholder="0.00" required>
                         </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Cost Price ({{ currency_symbol() }})</label>
+                            <input type="number" name="cost_price" id="p_cost_price"
+                                step="0.01" min="0" class="form-input"
+                                placeholder="Enter product cost" required>
+                        </div>
+
                         <div class="form-group">
                             <label class="form-label">Discount Percentage (%) <small
                                     style="color: #9CA3AF;">(Optional)</small></label>
@@ -1075,6 +1177,43 @@
             }
         });
 
+        // PRODUCT FORM TOAST
+        function showProductToast(type, message) {
+            const container = document.getElementById('productToastContainer');
+            if (!container) return;
+
+            const toast = document.createElement('div');
+            toast.className = `product-toast ${type}`;
+
+            const title = type === 'success' ? 'Success' : 'Error';
+
+            toast.innerHTML = `
+                <div class="product-toast-content">
+                    <div class="product-toast-title">${title}</div>
+                    <div class="product-toast-message"></div>
+                </div>
+                <button type="button" class="product-toast-close">&times;</button>
+            `;
+
+            // Use textContent to display messages safely
+            toast.querySelector('.product-toast-message').textContent = message;
+
+            const closeBtn = toast.querySelector('.product-toast-close');
+            closeBtn.onclick = () => {
+                toast.style.animation = 'productToastOut 0.25s ease forwards';
+                setTimeout(() => toast.remove(), 250);
+            };
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                if (toast.isConnected) {
+                    toast.style.animation = 'productToastOut 0.25s ease forwards';
+                    setTimeout(() => toast.remove(), 250);
+                }
+            }, 4000);
+        }
+
         const modal = document.getElementById('productModal');
         const openBtn = document.getElementById('openProductModal');
         const form = document.getElementById('addProductForm');
@@ -1101,6 +1240,7 @@
             form.name.value = product.name;
             form.category_id.value = product.category_id;
             form.price.value = product.price;
+            form.cost_price.value = product.cost_price ?? '';
             form.discount_percentage.value = product.discount_percentage || '';
             form.is_new.checked = product.is_new == 1;
             form.stock_status.value = product.stock_status;
@@ -1292,10 +1432,50 @@
         }
 
         function nextProductStep(step) {
-            // Validation for step 1
-            if (step === 2 && !document.getElementById('p_name').value) {
-                alert('Please enter a product name.');
-                return;
+            // Validate Step 1 before moving to Step 2
+            if (step === 2) {
+                const name = form.querySelector('[name="name"]');
+                const category = form.querySelector('[name="category_id"]');
+                const price = form.querySelector('[name="price"]');
+                const costPrice = form.querySelector('[name="cost_price"]');
+                const discount = form.querySelector('[name="discount_percentage"]');
+
+                if (!name.value.trim()) {
+                    showProductToast('error', 'Please enter a product name.');
+                    name.focus();
+                    return;
+                }
+
+                if (!category.value) {
+                    showProductToast('error', 'Please select a product category.');
+                    category.focus();
+                    return;
+                }
+
+                if (price.value === '' || !Number.isFinite(Number(price.value)) || Number(price.value) <= 0) {
+                    showProductToast('error', 'Please enter a valid product price greater than 0.');
+                    price.focus();
+                    return;
+                }
+
+                if (
+                    costPrice.value === '' ||
+                    !Number.isFinite(Number(costPrice.value)) ||
+                    Number(costPrice.value) < 0
+                ) {
+                    showProductToast('error', 'Please enter a valid cost price (0 or greater).');
+                    costPrice.focus();
+                    return;
+                }
+
+                if (discount.value !== '' &&
+                    (!Number.isInteger(Number(discount.value)) ||
+                        Number(discount.value) < 0 ||
+                        Number(discount.value) > 100)) {
+                    showProductToast('error', 'Discount percentage must be a number between 0 and 100.');
+                    discount.focus();
+                    return;
+                }
             }
 
             document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
@@ -1307,6 +1487,7 @@
                 'Step 3: Color & Size Variants',
                 'Step 4: Upload Product Images'
             ];
+
             productStepDesc.innerText = descriptions[step - 1];
         }
 
@@ -1530,19 +1711,44 @@
                     method: 'POST',
                     body: formData,
                     headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json'
                     }
                 });
 
                 const result = await response.json();
-                if (result.success) {
-                    location.reload();
+
+                if (response.ok && result.success) {
+                    showProductToast(
+                        'success',
+                        result.message || (productId
+                            ? 'Product updated successfully!'
+                            : 'Product created successfully!')
+                    );
+
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1200);
+
+                } else if (response.status === 422 && result.errors) {
+                    const errors = Object.values(result.errors).flat();
+                    showProductToast('error', errors[0] || 'Please check your product information.');
+
                 } else {
-                    alert('Failed to save product. Please check inputs.');
+                    showProductToast(
+                        'error',
+                        result.message || 'Unable to save the product. Please try again.'
+                    );
                 }
+
             } catch (error) {
-                console.error('Error:', error);
-                alert('An error occurred.');
+                console.error('Product submission error:', error);
+
+                showProductToast(
+                    'error',
+                    'An unexpected error occurred. Please try again.'
+                );
+
             } finally {
                 saveBtn.disabled = false;
                 saveBtn.innerText = productId ? 'Update' : 'Save';
@@ -1609,6 +1815,79 @@
             colorRowCount = 0;
             sizeRowCount = 0;
         }
+
+        // ===== REALTIME PRODUCT STOCK UPDATES =====
+        let productPollingInProgress = false;
+
+        async function pollProductStock() {
+            if (productPollingInProgress) return;
+
+            productPollingInProgress = true;
+
+            try {
+                const response = await fetch(
+                    "{{ route('admin.products.poll') }}",
+                    {
+                        method: 'GET',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        cache: 'no-store'
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error('Unable to fetch product stock.');
+                }
+
+                const data = await response.json();
+
+                if (!data.success || !Array.isArray(data.products)) {
+                    return;
+                }
+
+                data.products.forEach(product => {
+                    const stockElement = document.querySelector(
+                        `[data-stock-value="${product.id}"]`
+                    );
+
+                    const statusElement = document.querySelector(
+                        `[data-stock-status="${product.id}"]`
+                    );
+
+                    // Update stock quantity
+                    if (stockElement) {
+                        stockElement.textContent = product.stock_quantity;
+                    }
+
+                    // Update stock status
+                    if (statusElement) {
+                        const status = product.stock_status;
+
+                        statusElement.classList.remove(
+                            'status-available',
+                            'status-not'
+                        );
+
+                        statusElement.classList.add(`status-${status}`);
+
+                        statusElement.textContent =
+                            status.charAt(0).toUpperCase() + status.slice(1);
+                    }
+                });
+
+            } catch (error) {
+                console.error('Product stock polling error:', error);
+
+            } finally {
+                productPollingInProgress = false;
+            }
+        }
+
+        // Fetch immediately, then every 5 seconds
+        pollProductStock();
+        setInterval(pollProductStock, 5000);
 
     </script>
 @endsection

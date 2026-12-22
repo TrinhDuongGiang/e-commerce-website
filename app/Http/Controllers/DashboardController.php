@@ -50,7 +50,10 @@ class DashboardController extends Controller
         $order = Order::where('id', $id)->where('user_id', Auth::id())->firstOrFail();
 
         if ($order->status !== 'completed') {
-            return back()->with('error', 'This order cannot be cancelled anymore.');
+            return response()->json([
+                'success' => false,
+                'message' => 'This order cannot be cancelled anymore.'
+            ], 422);
         }
 
         // Update status
@@ -77,7 +80,10 @@ class DashboardController extends Controller
             \Log::error('Failed to send order cancellation notification: ' . $e->getMessage());
         }
 
-        return back()->with('success', 'Order cancelled successfully. Please wait for admin to process your refund.');
+        return response()->json([
+            'success' => true,
+            'message' => 'Order cancelled successfully. Please wait for admin to process your refund.'
+        ]);
     }
 
     private function restoreOrderItemStock(array $item): void

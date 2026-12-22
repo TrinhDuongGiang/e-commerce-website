@@ -1118,11 +1118,66 @@
                 opacity: 1;
             }
         }
+
+        /* ========== Toast Notification ========== */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 99999;
+        }
+
+        .toast {
+            background: #333;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: slideIn 0.3s ease-out forwards;
+            min-width: 280px;
+            max-width: 400px;
+            font-size: 14px;
+            border-left: 4px solid var(--color-primary);
+        }
+
+        .toast.success {
+            border-left-color: #28a745;
+        }
+
+        .toast.error {
+            border-left-color: #dc3545;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+            }
+            to {
+                opacity: 0;
+            }
+        }
     </style>
     @yield('styles')
 </head>
 
 <body>
+    <div id="toast-container"></div>
+
     @if(!request()->is('admin/dashboard'))
         <nav class="navbar">
             <a href="{{ route('home') }}" class="navbar-brand">
@@ -1295,7 +1350,26 @@
     </div>
 
 
+    <script>
+        window.showNotify = window.showNotify || function (message, type = 'error') {
+            const toastContainer = document.getElementById('toast-container');
 
+            if (!toastContainer) return;
+
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.innerText = message;
+
+            toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.animation = 'fadeOut 0.5s ease-out forwards';
+
+                setTimeout(() => toast.remove(), 500);
+            }, 4000);
+        };
+    </script>
+    
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const userInfoWrapper = document.querySelector('.user-info-wrapper');
@@ -1498,7 +1572,7 @@
 
                     const inCart = window.cartItems[productId] ? window.cartItems[productId].qty : 0;
                     if (inCart >= stockLimit) {
-                        alert('Sorry, out of stock!');
+                        showNotify('Sorry, out of stock!', 'error');
                         return;
                     }
 
@@ -1541,7 +1615,7 @@
                                 if (result.new_stock <= 0) location.reload();
                             }, 1500);
                         } else {
-                            alert(result.message || 'Failed');
+                            showNotify(result.message || 'Failed', 'error');
                             btnAdd.disabled = false;
                             btnAdd.innerHTML = originalContent;
                         }

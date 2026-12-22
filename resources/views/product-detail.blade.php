@@ -91,10 +91,59 @@
 .related-title{font-size:1.6rem;font-weight:700;color:var(--color-text-dark);margin-bottom:25px;position:relative;display:inline-block}
 .related-title::after{content:'';position:absolute;width:40%;height:4px;bottom:-8px;left:0;background:var(--color-primary);border-radius:2px}
 
-/* Toast */
-.toast{position:fixed;top:20px;right:20px;background:#10B981;color:#fff;padding:14px 24px;border-radius:var(--radius-sm);font-weight:600;font-size:.9rem;z-index:9999;transform:translateX(120%);opacity:0;visibility:hidden;transition:.4s cubic-bezier(.4,0,.2,1);box-shadow:0 8px 25px rgba(0,0,0,.15)}
-.toast.show{transform:translateX(0);opacity:1;visibility:visible}
-.toast.error{background:#EF4444}
+
+/* Toast Notification */
+.toast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+
+    background: linear-gradient(
+        120deg,
+        #D5E3FF 0%,
+        #E2D8FF 55%,
+        #EEDCFF 100%
+    );
+
+    color: #293653;
+    padding: 12px 24px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+
+    box-shadow: 0 5px 20px rgba(115, 113, 190, 0.25);
+
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 280px;
+    max-width: calc(100vw - 40px);
+    font-size: 14px;
+    font-weight: 500;
+
+    border: 1px solid #C9C9F5;
+    border-left: 4px solid #869EEE;
+
+    transform: translateX(120%);
+    opacity: 0;
+    visibility: hidden;
+    transition: .3s ease;
+}
+
+.toast.show {
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+}
+
+.toast.success {
+    border-left-color: #28a745;
+}
+
+.toast.error {
+    border-left-color: #dc3545;
+}
+
 
 @media (max-width: 992px) {
     .pd-main { gap: 30px; }
@@ -257,14 +306,13 @@
             @php
                 $colorVariants = $product->variants->where('variant_type', 'color')->values();
                 $sizeVariants = $product->variants->where('variant_type', 'size')->values();
-                $firstInStockColor = $colorVariants->where('stock_quantity', '>', 0)->first() ?? $colorVariants->first();
             @endphp
             @if($colorVariants->count() > 0)
             <div class="pd-variants">
-                <div class="pd-variant-label">Color: <span id="selectedColorName">{{ $firstInStockColor->value ?? 'Select' }}</span></div>
+                <div class="pd-variant-label">Color: <span id="selectedColorName">Select</span></div>
                 <div class="pd-color-swatches">
                     @foreach($colorVariants as $i => $color)
-                    <div class="pd-color-swatch {{ ($firstInStockColor && $firstInStockColor->id === $color->id) ? 'active' : '' }} {{ $color->stock_quantity <= 0 ? 'out-of-stock' : '' }}"
+                    <div class="pd-color-swatch {{ $color->stock_quantity <= 0 ? 'out-of-stock' : '' }}"
                          style="background: {{ $color->hex_code ?? '#ccc' }}; {{ $color->stock_quantity <= 0 ? 'opacity: 0.4; cursor: not-allowed;' : '' }}"
                          title="{{ $color->value }} {{ $color->stock_quantity <= 0 ? '(Out of Stock)' : '' }}"
                          data-color-name="{{ $color->value }}"
@@ -498,40 +546,86 @@ function getCurrentLimit() {
 }
 
 function selectColor(el) {
-    document.querySelectorAll('.pd-color-swatch').forEach(s => s.classList.remove('active'));
+    if (el.classList.contains('active')) {
+        el.classList.remove('active');
+
+        selectedColor = null;
+        selectedColorLimit = Infinity;
+
+        const nameEl = document.getElementById('selectedColorName');
+        if (nameEl) nameEl.textContent = 'Select';
+
+        document.getElementById('mainImg').src =
+            '{{ asset($product->main_image_url) }}';
+
+        updateQtyAfterVariantChange();
+        return;
+    }
+
+    document.querySelectorAll('.pd-color-swatch').forEach(s => {
+        s.classList.remove('active');
+    });
+
     el.classList.add('active');
     selectedColor = el.dataset.colorName;
+
     const nameEl = document.getElementById('selectedColorName');
     if (nameEl) nameEl.textContent = selectedColor;
 
-    // Swap main image if color has an image
     const colorImg = el.dataset.colorImage;
-    if (colorImg) {
-        document.getElementById('mainImg').src = colorImg;
-    }
 
-    let limit = parseInt(el.dataset.colorStock);
+    document.getElementById('mainImg').src = colorImg
+        ? colorImg
+        : '{{ asset($product->main_image_url) }}';
+
+    const limit = parseInt(el.dataset.colorStock);
     selectedColorLimit = isNaN(limit) ? Infinity : limit;
+
     updateQtyAfterVariantChange();
 }
 
 function selectSize(el) {
-    document.querySelectorAll('.pd-size-btn').forEach(s => s.classList.remove('active'));
+    if (el.classList.contains('active')) {
+        el.classList.remove('active');
+
+        selectedSize = null;
+        selectedSizeLimit = Infinity;
+
+        const nameEl = document.getElementById('selectedSizeName');
+        if (nameEl) nameEl.textContent = 'Select';
+
+        const priceEl = document.querySelector('.pd-final');
+        if (priceEl) {
+            priceEl.textContent =
+                '{{ currency_symbol() }}' + basePrice.toFixed(2);
+        }
+
+        updateQtyAfterVariantChange();
+        return;
+    }
+
+    document.querySelectorAll('.pd-size-btn').forEach(s => {
+        s.classList.remove('active');
+    });
+
     el.classList.add('active');
     selectedSize = el.dataset.sizeName;
+
     const nameEl = document.getElementById('selectedSizeName');
     if (nameEl) nameEl.textContent = selectedSize;
 
-    // Update price if adjustment exists
     const adj = parseFloat(el.dataset.sizePrice) || 0;
     const newPrice = basePrice + adj;
+
     const priceEl = document.querySelector('.pd-final');
     if (priceEl) {
-        priceEl.textContent = '{{ currency_symbol() }}' + newPrice.toFixed(2);
+        priceEl.textContent =
+            '{{ currency_symbol() }}' + newPrice.toFixed(2);
     }
 
-    let limit = parseInt(el.dataset.sizeStock);
+    const limit = parseInt(el.dataset.sizeStock);
     selectedSizeLimit = isNaN(limit) ? Infinity : limit;
+
     updateQtyAfterVariantChange();
 }
 
@@ -561,11 +655,17 @@ function changeQty(d){
     }
     el.textContent = v;
 }
-function showToast(msg, err){
+function showToast(msg, err) {
     const t = document.getElementById('toast');
-    t.textContent = msg; t.className = 'toast show' + (err ? ' error' : '');
-    setTimeout(()=>t.className='toast', 3000);
+
+    t.textContent = msg;
+    t.className = 'toast show ' + (err ? 'error' : 'success');
+
+    setTimeout(() => {
+        t.className = 'toast';
+    }, 4000);
 }
+
 async function addToCartDetail(){
     const isAuth = {{ Auth::check() ? 'true' : 'false' }};
     if(!isAuth){window.location.href="{{ route('sign-in') }}";return;}
@@ -623,25 +723,38 @@ document.getElementById('reviewForm')?.addEventListener('submit', async function
     }catch(e){showToast('Error',true);}
     btn.disabled=false; btn.textContent='Submit Review';
 });
-async function deleteReview(id){
-    if(!confirm('Delete?'))return;
-    try{ const r = await fetch('/webbuilders/e-com/public/review/'+id,{method:'DELETE',headers:{'X-CSRF-TOKEN':'{{ csrf_token() }}','Accept':'application/json'}});
-    const d = await r.json(); if(d.success){document.getElementById('review-'+id)?.remove();showToast('Deleted');}
-    }catch(e){showToast('Error',true);}
+async function deleteReview(id) {
+    if (!confirm('Are you sure you want to delete this review?')) return;
+
+    const deleteUrl = @json(route('product.review.delete', ['id' => '__REVIEW_ID__']))
+        .replace('__REVIEW_ID__', encodeURIComponent(id));
+
+    try {
+        const r = await fetch(deleteUrl, {
+            method: 'DELETE',
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            }
+        });
+
+        const d = await r.json();
+
+        if (!r.ok || !d.success) {
+            showToast(d.message || 'Failed to delete review', true);
+            return;
+        }
+
+        document.getElementById('review-' + id)?.remove();
+        showToast(d.message || 'Review deleted successfully!');
+
+        setTimeout(() => location.reload(), 1000);
+
+    } catch (error) {
+        console.error('Delete review error:', error);
+        showToast('An error occurred while deleting the review', true);
+    }
 }
 
-// Initialize limits on page load based on pre-selected variants
-document.addEventListener('DOMContentLoaded', () => {
-    const activeColorSwatch = document.querySelector('.pd-color-swatch.active');
-    if (activeColorSwatch) {
-        selectedColorLimit = parseInt(activeColorSwatch.dataset.colorStock) || Infinity;
-        selectedColor = activeColorSwatch.dataset.colorName;
-    }
-    const activeSizeBtn = document.querySelector('.pd-size-btn.active');
-    if (activeSizeBtn) {
-        selectedSizeLimit = parseInt(activeSizeBtn.dataset.sizeStock) || Infinity;
-        selectedSize = activeSizeBtn.dataset.sizeName;
-    }
-});
 </script>
 @endsection

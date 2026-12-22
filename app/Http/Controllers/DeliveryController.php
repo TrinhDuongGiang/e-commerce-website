@@ -116,8 +116,12 @@ class DeliveryController extends Controller
 
         foreach ($returns as $ret) {
             $date = $ret->updated_at->format($format);
+
             if (isset($chartReturnCount[$date])) {
                 $chartReturnCount[$date] += 1;
+
+                // Add completed return compensation to income
+                $chartIncome[$date] += $fee;
             }
         }
 
@@ -161,7 +165,7 @@ class DeliveryController extends Controller
 
         if ($isJoined) {
             // 1. Orders already assigned to this partner
-            $activeOrders = Order::with('user')
+            $activeOrders = Order::with(['user.info', 'admin.info'])
                 ->where('delivery_boy_id', Auth::id())
                 ->whereIn('status', ['processing', 'shipped'])
                 ->orderBy('updated_at', 'desc')
@@ -169,7 +173,7 @@ class DeliveryController extends Controller
 
             // 2. Orders from the store that are "Payment Complet" (status: completed) 
             // and NOT yet assigned to anyone
-            $availableOrders = Order::with('user')
+            $availableOrders = Order::with(['user.info', 'admin.info'])
                 ->whereNull('delivery_boy_id')
                 ->where('status', 'completed')
                 ->orderBy('created_at', 'desc')
@@ -203,7 +207,8 @@ class DeliveryController extends Controller
             return redirect('/');
         }
 
-        $storeOwners = User::where('role', 'admin')
+        $storeOwners = User::with('info')
+            ->where('role', 'admin')
             ->whereHas('subSellers')
             ->get();
         
@@ -480,10 +485,7 @@ class DeliveryController extends Controller
             $imagePath = 'media/returns/store/' . $filename;
         }
 
-        $return->update([
-            'status' => 'completed',
-            'store_image' => $imagePath
-        ]);
+        $feePaid = $return->processReturnPayment($imagePath);
 
         // Notify Buyer via Email
         try {
@@ -503,6 +505,9 @@ class DeliveryController extends Controller
                 ->markAsRead();
         }
 
-        return response()->json(['success' => true, 'message' => 'Return completed! Product returned to store.']);
+        return response()->json([
+            'success' => true,
+            'message' => 'Return completed! Product returned to store!'
+        ]);
     }
 }

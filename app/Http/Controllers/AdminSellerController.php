@@ -11,10 +11,15 @@ class AdminSellerController extends Controller
     {
         $sellers = User::withTrashed()
             ->where('role', 'seller')
-            ->with(['approver', 'lastEditor'])
+            ->with([
+                'approver',
+                'lastEditor',
+                'sellerAssignments.admin'
+            ])
             ->withCount('products')
             ->orderBy('created_at', 'desc')
             ->get();
+
         return view('admin.sellers', compact('sellers'));
     }
 
@@ -26,6 +31,53 @@ class AdminSellerController extends Controller
         return view('admin.accounts', compact('admins'));
     }
 
+    public function approveSeller($id)
+    {
+        $seller = User::where('role', 'seller')->findOrFail($id);
+
+        $assignment = \App\Models\SellerAssignment::where('seller_id', $seller->id)
+            ->first();
+
+        if (!$assignment || $assignment->status !== 'pending') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This seller request is not pending.'
+            ], 422);
+        }
+
+        $assignment->update([
+            'status' => 'approved'
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Seller approved successfully.'
+        ]);
+    }
+
+    public function rejectSeller($id)
+    {
+        $seller = User::where('role', 'seller')->findOrFail($id);
+
+        $assignment = \App\Models\SellerAssignment::where('seller_id', $seller->id)
+            ->first();
+
+        if (!$assignment || $assignment->status !== 'pending') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This seller request is not pending.'
+            ], 422);
+        }
+
+        $assignment->update([
+            'status' => 'rejected'
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Seller request rejected.'
+        ]);
+    }
 
     public function destroySeller(Request $request, $id)
     {

@@ -260,6 +260,45 @@
         .status-toast.error {
             background: linear-gradient(135deg, #EF4444, #DC2626);
         }
+
+        /* REFUND ACTION */
+        .refund-action {
+            margin-top: 15px;
+            padding: 15px;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 12px;
+        }
+
+        .refund-button {
+            width: 100%;
+            margin-top: 10px;
+            padding: 11px 16px;
+            border: none;
+            border-radius: 9px;
+            background: #869EEE;
+            color: white;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .refund-button:hover:not(:disabled) {
+            background: #718CE5;
+        }
+
+        .refund-button:disabled {
+            background: #CBD5E1;
+            color: #64748B;
+            cursor: not-allowed;
+        }
+
+        .refund-note {
+            font-size: 12px;
+            color: #64748B;
+            line-height: 1.5;
+        }
     </style>
 @endsection
 
@@ -435,14 +474,63 @@
 
             <div class="detail-section">
                 <div class="detail-section-title">Order Info</div>
+
                 <div class="detail-row">
                     <span class="detail-label">Order ID</span>
-                    <span class="detail-value">#ORD-${String(data.order_id).padStart(5, '0')}</span>
+                    <span class="detail-value">
+                        #ORD-${String(data.order_id).padStart(5, '0')}
+                    </span>
                 </div>
+
                 <div class="detail-row">
                     <span class="detail-label">Requested On</span>
                     <span class="detail-value">${data.date}</span>
                 </div>
+
+                <div class="detail-row">
+                    <span class="detail-label">Order Status</span>
+                    <span class="detail-value" style="text-transform: capitalize;">
+                        ${data.order_status || 'N/A'}
+                    </span>
+                </div>
+
+                ${data.status === 'completed' ? `
+                    <div class="refund-action">
+                        <div class="detail-section-title">Refund</div>
+
+                        ${data.order_status === 'refunded' ? `
+                            <button class="refund-button" disabled>
+                                ✓ Already Refunded
+                            </button>
+                            <div class="refund-note">
+                                This order has already been refunded.
+                            </div>
+                        ` : data.stripe_refund_id ? `
+                            <button class="refund-button" disabled>
+                                Refund Processing
+                            </button>
+                            <div class="refund-note">
+                                A refund has already been submitted.
+                            </div>
+                        ` : data.order_status === 'returning' ? `
+                            <div class="refund-note">
+                                The returned product has been received by the store.
+                                You can now refund the customer's original payment method.
+                            </div>
+
+                            <button
+                                class="refund-button"
+                                onclick="refundOrder(${data.order_id})"
+                            >
+                                REFUND ${currencySymbol}${data.total_price}
+                            </button>
+                        ` : `
+                            <button class="refund-button" disabled>
+                                Refund Unavailable
+                            </button>
+                        `}
+                    </div>
+                ` : ''}
             </div>
 
             <div class="detail-section">
@@ -486,6 +574,37 @@
             document.getElementById('return-overlay').classList.add('active');
             document.getElementById('return-modal').classList.add('active');
             document.body.style.overflow = 'hidden';
+        }
+
+        async function refundOrder(orderId) {
+            if (!confirm('Are you sure you want to refund this order? The money will be added back to the customer\'s balance.')) return;
+
+            try {
+                const response = await fetch(`{{ url('seller/orders') }}/${orderId}/refund`, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    }
+                });
+                const result = await response.json();
+                if (result.success) {
+                    showToast(result.message);
+
+                    // Manually update status to Refund immediately
+                    const el = document.getElementById(`order-status-${orderId}`);
+                    if (el) {
+                        el.innerText = 'Refund';
+                        el.className = 'status-badge status-refunded';
+                    }
+                } else {
+                    showToast(result.message, 'error');
+                }
+            } catch (error) {
+                console.error(error);
+                showToast('An error occurred during refund.', 'error');
+            }
         }
 
         function closeReturnModal() {
@@ -535,7 +654,8 @@
 
         async function rejectReturnRequest(id) {
             const reason = prompt('Please enter the reason for rejection:');
-            if (reason === null) return; // User cancelled
+            if (reason === null) return;
+
             if (reason.trim() === '') {
                 alert('Rejection reason is required.');
                 return;

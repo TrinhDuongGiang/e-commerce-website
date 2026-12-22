@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ProductController;
 
 Route::get('/500', function () {
     return view('errors.500');
@@ -37,7 +38,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/paypal/success', [\App\Http\Controllers\PayPalController::class, 'success'])->name('paypal.success');
     Route::get('/paypal/cancel', [\App\Http\Controllers\PayPalController::class, 'cancel'])->name('paypal.cancel');
     Route::get('/payment/success', function () {
-        return view('checkout-success');
+        $purchasedCartKeys = session('purchasedCartKeys', []);
+
+        session()->forget('purchasedCartKeys');
+
+        return view('checkout-success', [
+            'purchasedCartKeys' => $purchasedCartKeys,
+        ]);
     })->name('payment.success');
 });
 
@@ -51,12 +58,22 @@ Route::get('/offers', function () {
 // Product Detail Page
 Route::get('/product/{id}', [\App\Http\Controllers\ProductController::class, 'show'])->name('product.show');
 
-// Product Reviews (authenticated users only)
-Route::middleware('auth')->group(function () {
-    Route::post('/product/{id}/review', [\App\Http\Controllers\ReviewController::class, 'store'])->name('product.review.store');
-    Route::delete('/review/{id}', [\App\Http\Controllers\ReviewController::class, 'destroy'])->name('product.review.delete');
-    Route::post('/review/{id}/reply', [\App\Http\Controllers\ReviewController::class, 'storeReply'])->name('review.reply.store');
-    Route::get('/product/{productId}/reviews', [\App\Http\Controllers\ReviewController::class, 'getProductReviews'])->name('product.reviews.get');
+// Customer Review Routes
+Route::middleware('auth:web')->group(function () {
+    Route::post('/product/{id}/review', [\App\Http\Controllers\ReviewController::class, 'store'])
+        ->name('product.review.store');
+
+    Route::delete('/review/{id}', [\App\Http\Controllers\ReviewController::class, 'destroy'])
+        ->name('product.review.delete');
+});
+
+// Admin and Seller Review Routes
+Route::middleware('auth:admin,seller')->group(function () {
+    Route::post('/review/{id}/reply', [\App\Http\Controllers\ReviewController::class, 'storeReply'])
+        ->name('review.reply.store');
+
+    Route::get('/product/{productId}/reviews', [\App\Http\Controllers\ReviewController::class, 'getProductReviews'])
+        ->name('product.reviews.get');
 });
 
 use App\Http\Controllers\AuthController;
@@ -195,6 +212,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/settings/sellers', [\App\Http\Controllers\AdminSellerController::class, 'index'])->name('sellers');
         Route::delete('/settings/sellers/{id}', [\App\Http\Controllers\AdminSellerController::class, 'destroySeller'])->name('sellers.destroy');
         Route::patch('/settings/sellers/{id}/toggle-block', [\App\Http\Controllers\AdminSellerController::class, 'toggleBlock'])->name('sellers.toggle-block');
+        Route::patch('/settings/sellers/{id}/approve', [\App\Http\Controllers\AdminSellerController::class, 'approveSeller'])->name('sellers.approve');
+        Route::patch('/settings/sellers/{id}/reject', [\App\Http\Controllers\AdminSellerController::class, 'rejectSeller'])->name('sellers.reject');
         Route::get('/settings/admin-accounts', [\App\Http\Controllers\AdminSellerController::class, 'adminIndex'])->name('accounts');
         Route::post('/settings/admin-accounts', [\App\Http\Controllers\AdminSellerController::class, 'storeAdmin'])->name('accounts.store');
         Route::patch('/settings/admin-accounts/{id}', [\App\Http\Controllers\AdminSellerController::class, 'updateAdmin'])->name('accounts.update');
@@ -204,6 +223,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard/analytics', [\App\Http\Controllers\AdminDashboardController::class, 'getAnalytics'])->name('dashboard.analytics');
 
         Route::get('/products', [\App\Http\Controllers\ProductController::class, 'index'])->name('products');
+        // Realtime product updates
+        Route::get('/products/poll', [ProductController::class, 'pollProducts'])
+            ->name('products.poll');
         Route::post('/products', [\App\Http\Controllers\ProductController::class, 'store'])->name('products.store');
         Route::put('/products/{id}', [\App\Http\Controllers\ProductController::class, 'update'])->name('products.update');
         Route::patch('/products/{id}/quick', [\App\Http\Controllers\ProductController::class, 'quickUpdate'])->name('products.quick-update');
@@ -291,7 +313,18 @@ Route::prefix('seller')->name('seller.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\SellerDashboardController::class, 'index'])->name('dashboard');
         Route::get('/dashboard/analytics', [\App\Http\Controllers\SellerDashboardController::class, 'getAnalytics'])->name('dashboard.analytics');
 
+        // Product Reviews
+        Route::get('/reviews', function () {
+            return view('seller.reviews');
+        })->name('reviews');
+
+        Route::get('/api/reviews/all', [\App\Http\Controllers\ReviewController::class, 'getAllReviewsForAdmin'])
+            ->name('reviews.all');
+
         Route::get('/products', [\App\Http\Controllers\ProductController::class, 'index'])->name('products');
+        // Realtime product updates
+        Route::get('/products/poll', [ProductController::class, 'pollProducts'])
+            ->name('products.poll');
         Route::post('/join-store', [\App\Http\Controllers\ProductController::class, 'joinStore'])->name('join-store');
         Route::post('/products', [\App\Http\Controllers\ProductController::class, 'store'])->name('products.store');
         Route::put('/products/{id}', [\App\Http\Controllers\ProductController::class, 'update'])->name('products.update');
@@ -319,8 +352,20 @@ Route::prefix('seller')->name('seller.')->group(function () {
         Route::get('/customers', [\App\Http\Controllers\CustomerController::class, 'index'])->name('customers');
 
         Route::get('/settings', function () {
-            return view('seller.settings');
+            $user = auth()->user()->load('info');
+
+            return view('seller.settings', compact('user'));
         })->name('settings');
+
+        Route::put('/settings/personal-information', [
+            \App\Http\Controllers\SellerSettingsController::class,
+            'updatePersonalInformation'
+        ])->name('settings.personal-information.update');
+
+        Route::put('/settings/security', [
+            \App\Http\Controllers\SellerSettingsController::class,
+            'updatePassword'
+        ])->name('settings.security.update');
 
         Route::get('/settings/auto-delete', [\App\Http\Controllers\SiteSettingController::class, 'autoDeleteIndex'])->name('settings.auto-delete');
         Route::post('/settings/auto-delete', [\App\Http\Controllers\SiteSettingController::class, 'updateAutoDelete'])->name('settings.auto-delete.update');

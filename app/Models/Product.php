@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class Product extends Model
 {
     use HasFactory;
+    protected $hidden = ['cost_price'];
 
     protected $fillable = [
         'admin_id',
@@ -16,6 +17,7 @@ class Product extends Model
         'name',
         'description',
         'price',
+        'cost_price',
         'discount_percentage',
         'is_new',
         'stock_status',
@@ -30,6 +32,7 @@ class Product extends Model
         'image_urls' => 'array',
         'discount_percentage' => 'integer',
         'is_new' => 'boolean',
+        'cost_price' => 'decimal:2',
     ];
 
     public function reviews()

@@ -740,6 +740,18 @@
             </li>
 
             <li class="nav-item">
+                <a href="{{ route('seller.reviews') }}" title="Reviews"
+                    class="nav-link {{ request()->routeIs('seller.reviews') ? 'active' : '' }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a4 4 0 0 1-4 4H7l-4 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"></path>
+                        <path d="m8 10 2 2 4-4"></path>
+                    </svg>
+                    <span>Reviews</span>
+                </a>
+            </li>
+
+            <!-- <li class="nav-item">
                 <a href="{{ route('seller.delivery') }}" title="Delivery Partners"
                     class="nav-link {{ request()->routeIs('seller.delivery') ? 'active' : '' }}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -749,7 +761,7 @@
                     </svg>
                     <span>Delivery Partners</span>
                 </a>
-            </li>
+            </li> -->
             <li class="nav-item">
                 <a href="javascript:void(0)" title="Settings"
                     class="nav-link {{ request()->routeIs('seller.settings') || request()->routeIs('seller.settings.auto-delete') ? 'active' : '' }}"
@@ -768,11 +780,11 @@
                     </svg>
                 </a>
                 <ul class="dropdown-menu" id="settings-dropdown">
-                    <li class="dropdown-item">
+                    <!-- <li class="dropdown-item">
                         <a href="{{ route('seller.settings.auto-delete') }}"
                             class="dropdown-link {{ request()->routeIs('seller.settings.auto-delete') ? 'active' : '' }}">Auto
                             Delete Data</a>
-                    </li>
+                    </li> -->
                     <li class="dropdown-item">
                         <a href="{{ route('seller.settings') }}"
                             class="dropdown-link {{ request()->routeIs('seller.settings') ? 'active' : '' }}">General
@@ -816,6 +828,7 @@
                     style="background: var(--admin-primary); color: white; padding: 6px 15px; border-radius: 50px; font-weight: 600; font-size: 12px; white-space: nowrap;">
                     Seller
                 </div>
+                @if(!($approvalMode ?? false))
                 <div class="notif-section">
                     @php
                         $cancelledCount = 0;
@@ -908,7 +921,7 @@
                         </div>
 
                         {{-- Delivery Partner Notification --}}
-                        <div class="notification-dropdown">
+                        <!-- <div class="notification-dropdown">
                             <button class="bell-btn" id="deliveryNotifToggle" title="Delivery Applications">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -975,7 +988,7 @@
                                     @endif
                                 </div>
                             </div>
-                        </div>
+                        </div> -->
 
                         {{-- Out of Stock Notification --}}
                         <div class="notification-dropdown">
@@ -1154,6 +1167,7 @@
                         </div>
                     </div>
                 </div>
+                @endif
             </div>
         </div>
 
@@ -1525,12 +1539,8 @@
             }
         }
 
-        function startNotificationStreaming() {
-            const eventSource = new EventSource("{{ route('sse.stream') }}");
-
-            eventSource.addEventListener('update', (event) => {
-                const data = JSON.parse(event.data);
-
+        function renderNotifications(data) {
+            
                 // 1. Update Order Notifications
                 const orderBadge = document.getElementById('orderBadge');
                 const orderHeaderCount = document.getElementById('orderHeaderCount');
@@ -1748,17 +1758,33 @@
                         returnNotifList.innerHTML = '<div class="no-notif">No new return requests.</div>';
                     }
                 }
-            });
+            }
 
-            eventSource.onerror = (err) => {
-                console.error("EventSource failed:", err);
-                eventSource.close();
-                // Retry after 10 seconds if connection drops
-                setTimeout(startNotificationStreaming, 10000);
-            };
-        }
+            function startNotificationPolling() {
+                const poll = () => {
+                    fetch("{{ route('seller.notifications.poll') }}", {
+                        headers: {
+                            'Accept': 'application/json'
+                        },
+                        cache: 'no-store'
+                    })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('Polling failed');
+                        }
+                        return response.json();
+                    })
+                    .then(data => renderNotifications(data))
+                    .catch(error => console.error('Notification polling:', error));
+                };
 
-        startNotificationStreaming();
+                poll();
+                setInterval(poll, 5000);
+            }
+
+        @if(!($approvalMode ?? false))
+            startNotificationPolling();
+        @endif
     </script>
 
     @yield('scripts')

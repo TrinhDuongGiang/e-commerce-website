@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Banner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
-
 use App\Traits\CanProcessImages;
 
 class BannerController extends Controller
@@ -15,89 +14,123 @@ class BannerController extends Controller
     public function index()
     {
         $adminId = auth()->id();
-        $banners = Banner::where('admin_id', $adminId)->orderBy('order')->get();
+
+        $banners = Banner::where('admin_id', $adminId)
+            ->orderBy('order')
+            ->get();
+
         return view('admin.banners', compact('banners'));
     }
 
     public function store(Request $request)
     {
-        $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,gif|max:10240',
+        $validated = $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'title' => 'required|string|max:255',
             'badge_text' => 'nullable|string|max:255',
             'subtitle' => 'nullable|string',
             'button_text' => 'nullable|string|max:255',
             'button_link' => 'nullable|string|max:255',
             'order' => 'nullable|integer',
+            'is_active' => 'required|boolean',
         ]);
 
-        $imageUrl = '';
-        if ($request->hasFile('image')) {
-            $imageUrl = $this->processImage($request->file('image'), 'banners', $request->title);
-        }
+        $imageUrl = $this->processImage(
+            $request->file('image'),
+            'banners',
+            $validated['title']
+        );
 
         Banner::create([
             'admin_id' => auth()->id(),
             'image_url' => $imageUrl,
-            'title' => $request->title,
-            'badge_text' => $request->badge_text,
-            'subtitle' => $request->subtitle,
-            'button_text' => $request->button_text ?? 'Shop Now',
-            'button_link' => $request->button_link ?? '#',
-            'order' => $request->order ?? 0,
-            'is_active' => true,
+            'title' => $validated['title'],
+            'badge_text' => $validated['badge_text'] ?? null,
+            'subtitle' => $validated['subtitle'] ?? null,
+            'button_text' => $validated['button_text'] ?? 'Shop Now',
+            'button_link' => $validated['button_link'] ?? '#',
+            'order' => $validated['order'] ?? 0,
+            'is_active' => $request->boolean('is_active'),
         ]);
 
-        return response()->json(['success' => true, 'message' => 'Banner added successfully!']);
+        return response()->json([
+            'success' => true,
+            'message' => 'Banner added successfully!',
+        ]);
     }
 
     public function update(Request $request, $id)
     {
-        $banner = Banner::findOrFail($id);
-        
-        $request->validate([
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:10240',
+        // Only allow the admin to update their own banners.
+        $banner = Banner::where('admin_id', auth()->id())
+            ->findOrFail($id);
+
+        $validated = $request->validate([
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'title' => 'required|string|max:255',
             'badge_text' => 'nullable|string|max:255',
             'subtitle' => 'nullable|string',
             'button_text' => 'nullable|string|max:255',
             'button_link' => 'nullable|string|max:255',
             'order' => 'nullable|integer',
-            'is_active' => 'nullable|boolean',
+            'is_active' => 'required|boolean',
         ]);
 
+        // Keep the existing image if no new image is uploaded.
         $imageUrl = $banner->image_url;
+        $oldImageUrl = $banner->image_url;
+
         if ($request->hasFile('image')) {
-            // Delete old image
-            if ($banner->image_url && File::exists(public_path($banner->image_url))) {
-                File::delete(public_path($banner->image_url));
-            }
-            $imageUrl = $this->processImage($request->file('image'), 'banners', $request->title);
+            $imageUrl = $this->processImage(
+                $request->file('image'),
+                'banners',
+                $validated['title']
+            );
         }
 
         $banner->update([
             'image_url' => $imageUrl,
-            'title' => $request->title,
-            'badge_text' => $request->badge_text,
-            'subtitle' => $request->subtitle,
-            'button_text' => $request->button_text ?? 'Shop Now',
-            'button_link' => $request->button_link ?? '#',
-            'order' => $request->order ?? 0,
-            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $banner->is_active,
+            'title' => $validated['title'],
+            'badge_text' => $validated['badge_text'] ?? null,
+            'subtitle' => $validated['subtitle'] ?? null,
+            'button_text' => $validated['button_text'] ?? 'Shop Now',
+            'button_link' => $validated['button_link'] ?? '#',
+            'order' => $validated['order'] ?? 0,
+            'is_active' => $request->boolean('is_active'),
         ]);
 
-        return response()->json(['success' => true, 'message' => 'Banner updated successfully!']);
+        // Delete the old image only after the new image has been processed.
+        if ($request->hasFile('image') && $oldImageUrl && $oldImageUrl !== $imageUrl) {
+            $oldImagePath = public_path($oldImageUrl);
+
+            if (File::exists($oldImagePath)) {
+                File::delete($oldImagePath);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Banner updated successfully!',
+        ]);
     }
 
     public function destroy($id)
     {
-        $banner = Banner::findOrFail($id);
-        
-        if (File::exists(public_path($banner->image_url))) {
-            File::delete(public_path($banner->image_url));
+        // Only allow the admin to delete their own banners.
+        $banner = Banner::where('admin_id', auth()->id())
+            ->findOrFail($id);
+
+        $imagePath = public_path($banner->image_url);
+
+        if ($banner->image_url && File::exists($imagePath)) {
+            File::delete($imagePath);
         }
 
         $banner->delete();
-        return response()->json(['success' => true, 'message' => 'Banner deleted successfully!']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Banner deleted successfully!',
+        ]);
     }
 }

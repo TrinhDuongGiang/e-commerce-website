@@ -21,11 +21,15 @@ class Order extends Model
         'status',
         'assignment_type',
         'delivered_at',
+        'stripe_amount_cents',
+        'stripe_refund_id',
+        'refunded_at',
     ];
 
     protected $casts = [
         'items_json' => 'array',
         'delivered_at' => 'datetime',
+        'refunded_at' => 'datetime',
     ];
 
     public function user()
@@ -65,8 +69,7 @@ class Order extends Model
                     $storeOwner = $app->storeOwner;
                     $deliveryBoy = $this->deliveryBoy;
 
-                    if ($storeOwner && $deliveryBoy) {
-                        $storeOwner->decrement('balance', $app->delivery_fee);
+                    if ($deliveryBoy) {
                         $deliveryBoy->increment('balance', $app->delivery_fee);
                     }
                 });

@@ -197,18 +197,27 @@ class PayPalController extends Controller
                         ];
                     }
 
-                    foreach ($orderGroups as $group) {
-                        Order::create([
-                            'admin_id' => $group['admin_id'] ?? session('order_admin_id'),
-                            'user_id' => Auth::id(),
-                            'payment_intent_id' => $token,
-                            'payment_method' => 'paypal',
-                            'total_price' => $group['total_price'] ?? $total,
-                            'total_items' => $group['total_items'] ?? session('last_count', count($orderData)),
-                            'items_json' => $group['items'] ?? $orderData,
-                            'status' => 'completed'
-                        ]);
-                    }
+                    \Illuminate\Support\Facades\DB::transaction(function () use (
+                        $orderData,
+                        $orderGroups,
+                        $total,
+                        $token
+                    ) {
+                        $this->deductPurchasedStock($orderData);
+
+                        foreach ($orderGroups as $group) {
+                            Order::create([
+                                'admin_id' => $group['admin_id'] ?? session('order_admin_id'),
+                                'user_id' => Auth::id(),
+                                'payment_intent_id' => $token,
+                                'payment_method' => 'paypal',
+                                'total_price' => $group['total_price'] ?? $total,
+                                'total_items' => $group['total_items'] ?? session('last_count', count($orderData)),
+                                'items_json' => $group['items'] ?? $orderData,
+                                'status' => 'completed'
+                            ]);
+                        }
+                    });
 
                     // 8. Send confirmation email
                     try {
@@ -217,6 +226,12 @@ class PayPalController extends Controller
                     } catch (\Exception $e) {
                         Log::error("PayPal order email failed: " . $e->getMessage());
                     }
+
+                    // Keep purchased cart keys for the success page
+                    session()->flash(
+                        'purchasedCartKeys',
+                        collect($orderData)->pluck('cart_key')->filter()->values()->all()
+                    );
 
                     // 9. Clear all session data
                     session()->forget(['paypal_order_id', 'last_order', 'last_total', 'last_count', 'order_time', 'payment_method', 'order_admin_id', 'order_groups']);
@@ -270,15 +285,52 @@ class PayPalController extends Controller
                 continue;
             }
 
-            if ($product->stock !== null && $product->stock < $quantity) {
+            if (
+                $product->stock_quantity === null ||
+                $product->stock_quantity < $quantity
+            ) {
                 return ['items' => [], 'groups' => [], 'total_amount' => 0, 'total_items' => 0];
             }
 
             $color = is_array($data) && isset($data['color']) ? strip_tags($data['color']) : null;
             $size = is_array($data) && isset($data['size']) ? strip_tags($data['size']) : null;
 
+            if ($color) {
+                $colorStock = $product->variants()
+                    ->where('variant_type', 'color')
+                    ->where('value', $color)
+                    ->value('stock_quantity');
+
+                if ($colorStock !== null && $colorStock < $quantity) {
+                    return [
+                        'items' => [],
+                        'groups' => [],
+                        'total_amount' => 0,
+                        'total_items' => 0,
+                    ];
+                }
+            }
+
+            if ($size) {
+                $sizeStock = $product->variants()
+                    ->where('variant_type', 'size')
+                    ->where('value', $size)
+                    ->value('stock_quantity');
+
+                if ($sizeStock !== null && $sizeStock < $quantity) {
+                    return [
+                        'items' => [],
+                        'groups' => [],
+                        'total_amount' => 0,
+                        'total_items' => 0,
+                    ];
+                }
+            }
+
             $storeOwnerId = $product->seller_id ?: $product->admin_id;
-            if (!$storeOwnerId) {
+            $storeAdminId = $product->admin_id;
+
+            if (!$storeOwnerId || !$storeAdminId) {
                 continue;
             }
 
@@ -298,6 +350,7 @@ class PayPalController extends Controller
 
             $item = [
                 'id' => $product->id,
+                'cart_key' => (string) $id,
                 'name' => $productName,
                 'price' => $product->final_price,
                 'qty' => $quantity,
@@ -315,7 +368,8 @@ class PayPalController extends Controller
 
             if (!isset($groups[$storeOwnerId])) {
                 $groups[$storeOwnerId] = [
-                    'admin_id' => $storeOwnerId,
+                    'admin_id' => $storeAdminId,
+                    'store_owner_id' => $storeOwnerId,
                     'store_name' => $storeName,
                     'items' => [],
                     'total_price' => 0,
@@ -334,5 +388,67 @@ class PayPalController extends Controller
             'total_amount' => $totalAmount,
             'total_items' => $totalItems,
         ];
+    }
+
+    private function deductPurchasedStock(array $items): void
+    {
+        foreach ($items as $item) {
+            $productId = (int) ($item['id'] ?? 0);
+            $quantity = (int) ($item['qty'] ?? 0);
+
+            if ($productId <= 0 || $quantity <= 0) {
+                throw new \RuntimeException('Invalid purchased product.');
+            }
+
+            $product = Product::whereKey($productId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$product || $product->stock_quantity === null ||
+                $product->stock_quantity < $quantity) {
+                throw new \RuntimeException(
+                    'Insufficient stock for product: ' . ($item['name'] ?? $productId)
+                );
+            }
+
+            $colorVariant = null;
+            if (!empty($item['color'])) {
+                $colorVariant = $product->variants()
+                    ->where('variant_type', 'color')
+                    ->where('value', $item['color'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($colorVariant && $colorVariant->stock_quantity < $quantity) {
+                    throw new \RuntimeException('Insufficient color variant stock.');
+                }
+            }
+
+            $sizeVariant = null;
+            if (!empty($item['size'])) {
+                $sizeVariant = $product->variants()
+                    ->where('variant_type', 'size')
+                    ->where('value', $item['size'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($sizeVariant && $sizeVariant->stock_quantity < $quantity) {
+                    throw new \RuntimeException('Insufficient size variant stock.');
+                }
+            }
+
+            $product->stock_quantity -= $quantity;
+            $product->save();
+
+            if ($colorVariant) {
+                $colorVariant->stock_quantity -= $quantity;
+                $colorVariant->save();
+            }
+
+            if ($sizeVariant) {
+                $sizeVariant->stock_quantity -= $quantity;
+                $sizeVariant->save();
+            }
+        }
     }
 }

@@ -78,7 +78,8 @@
                             <div class="avatar">{{ substr($order->user->name ?? 'G', 0, 1) }}</div>
                             <div class="details">
                                 <h4>{{ $order->user->name ?? 'Guest Customer' }}</h4>
-                                <p>{{ $order->address ?? 'No address provided' }}</p>
+                                <p>Address: {{ $order->user->info->address ?? 'No address provided' }}</p>
+                                <p>Phone: {{ $order->user->info->phno ?? 'No phone provided' }}</p>
                             </div>
                         </div>
                         <div style="background: #f9f9f9; padding: 12px; border-radius: 8px; font-size: 13px;">
@@ -174,7 +175,18 @@
                             <div class="avatar">{{ substr($order->user->name ?? 'G', 0, 1) }}</div>
                             <div class="details">
                                 <h4>{{ $order->user->name ?? 'Guest Customer' }}</h4>
-                                <p><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: middle; margin-right: 4px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg> {{ $order->address ?? 'No address provided' }}</p>
+
+                                <p>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2"
+                                        style="vertical-align: middle; margin-right: 4px;">
+                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                        <circle cx="12" cy="10" r="3"></circle>
+                                    </svg>
+                                    {{ $order->user->info->address ?? 'No address provided' }}
+                                </p>
+
+                                <p>Phone: {{ $order->user->info->phno ?? 'No phone provided' }}</p>
                             </div>
                         </div>
                         
@@ -297,7 +309,7 @@
             submitBtn.onclick = () => {
                 const code = codeInput.value;
                 if (!code || code.length !== 6 || isNaN(code)) {
-                    alert('The code must be exactly 6 numeric digits.');
+                    showNotify('The code must be exactly 6 numeric digits.', 'error');
                     return;
                 }
                 modal.style.display = 'none';
@@ -354,7 +366,7 @@
         const file = input.files[0];
         
         if (file.size > 10 * 1024 * 1024) {
-            alert('File is too large! Please select an image under 10MB.');
+            showNotify('File is too large! Please select an image under 10MB.', 'error');
             input.value = '';
             return;
         }
@@ -413,10 +425,10 @@
                 try {
                     const result = JSON.parse(xhr.responseText);
                     if (result.success) {
-                        alert('Order picked up successfully! The customer has been notified and sent a secret code.');
-                        location.reload();
+                        showNotify('Order picked up successfully! The customer has been notified and sent a secret code.', 'success');
+                        setTimeout(() => location.reload(), 4500);
                     } else {
-                        alert(result.message);
+                        showNotify(result.message, 'error');
                     }
                 } catch(err) {
                     alert('An error occurred. Invalid response format.');
@@ -468,7 +480,7 @@
         const file = input.files[0];
         
         if (file.size > 10 * 1024 * 1024) {
-            alert('File is too large! Please select an image under 10MB.');
+            showNotify('File is too large! Please select an image under 10MB.', 'error');
             input.value = '';
             return;
         }
@@ -539,10 +551,10 @@
                 try {
                     const result = JSON.parse(xhr.responseText);
                     if (result.success) {
-                        alert(result.message);
-                        location.reload();
+                        showNotify(result.message, 'success');
+                        setTimeout(() => location.reload(), 4500);
                     } else {
-                        alert(result.message);
+                        showNotify(result.message, 'error');
                         input.value = '';
                     }
                 } catch(err) {
@@ -603,14 +615,14 @@
             
             const result = await response.json();
             if (result.success) {
-                alert(result.message);
-                location.reload();
+                showNotify(result.message, 'success');
+                setTimeout(() => location.reload(), 4500);
             } else {
-                alert(result.message || 'Failed to accept return');
+                showNotify(result.message || 'Failed to accept return', 'error');
             }
         } catch (error) {
             console.error(error);
-            alert('An error occurred');
+            showNotify('An error occurred', 'error');
         }
     }
 
@@ -632,14 +644,14 @@
             
             const result = await response.json();
             if (result.success) {
-                alert(result.message);
-                location.reload();
+                showNotify(result.message, 'success');
+                setTimeout(() => location.reload(), 4500);
             } else {
-                alert(result.message || 'Failed to pick up return');
+                showNotify(result.message || 'Failed to pick up return', 'error');
             }
         } catch (error) {
             console.error(error);
-            alert('An error occurred during pickup');
+            showNotify('An error occurred during pickup', 'error');
         }
     }
 
@@ -661,14 +673,14 @@
             
             const result = await response.json();
             if (result.success) {
-                alert(result.message);
-                location.reload();
+                showNotify(result.message, 'success');
+                setTimeout(() => location.reload(), 4500);
             } else {
-                alert(result.message || 'Failed to drop off return');
+                showNotify(result.message || 'Failed to drop off return', 'error');
             }
         } catch (error) {
             console.error(error);
-            alert('An error occurred during drop off');
+            showNotify('An error occurred during drop off', 'error');
         }
     }
 

@@ -109,6 +109,76 @@
             margin-top: 4px;
         }
 
+        /* ========== Pastel Toast Notification ========== */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .toast {
+            position: relative;
+            background: linear-gradient(
+                120deg,
+                #D5E3FF 0%,
+                #E2D8FF 55%,
+                #EEDCFF 100%
+            );
+            color: #293653;
+            padding: 12px 24px;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(115, 113, 190, 0.25);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 280px;
+            max-width: calc(100vw - 40px);
+            font-size: 14px;
+            font-weight: 500;
+            border: 1px solid #C9C9F5;
+            border-left: 4px solid #869EEE;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateX(120%);
+            transition: 0.3s ease;
+        }
+
+        .toast.show {
+            opacity: 1;
+            visibility: visible;
+            transform: translateX(0);
+        }
+
+        .toast.success {
+            border-left-color: #28a745;
+        }
+
+        .toast.error {
+            border-left-color: #dc3545;
+        }
+
+        .toast.hide {
+            opacity: 0;
+            transform: translateX(120%);
+        }
+
+        @media (max-width: 480px) {
+            #toast-container {
+                left: 15px;
+                right: 15px;
+            }
+
+            .toast {
+                min-width: 0;
+                width: 100%;
+                box-sizing: border-box;
+            }
+        }
+
         /* RECENT ORDERS TABLE */
         .orders-section {
             background: var(--color-white);
@@ -469,6 +539,150 @@
             border-color: #1E293B;
         }
 
+        /* RETURN REQUEST MODAL */
+        .return-modal {
+            background: #fff;
+            width: 90%;
+            max-width: 500px;
+            border-radius: 18px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(67, 56, 202, 0.18);
+            animation: modalSlideUp 0.3s ease-out;
+        }
+
+        .return-modal .modal-header {
+            background: linear-gradient(120deg, #D5E3FF 0%, #E2D8FF 55%, #EEDCFF 100%);
+            border-bottom: 1px solid #DCDDF8;
+            padding: 22px 26px;
+        }
+
+        .return-modal .modal-header h3 {
+            color: #293653;
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+
+        .return-modal .close-modal {
+            color: #64748B;
+            font-size: 1.7rem;
+            transition: 0.2s;
+        }
+
+        .return-modal .close-modal:hover {
+            color: #4338CA;
+            transform: rotate(90deg);
+        }
+
+        .return-modal .modal-body {
+            padding: 26px;
+        }
+
+        .return-description {
+            color: #64748B;
+            font-size: 0.92rem;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        .return-reason-label {
+            display: block;
+            color: #293653;
+            font-size: 0.9rem;
+            font-weight: 700;
+            margin-bottom: 9px;
+        }
+
+        .return-reason-input {
+            width: 100%;
+            min-height: 130px;
+            padding: 14px 16px;
+            border: 1px solid #D5D9F2;
+            border-radius: 12px;
+            background: #FAFBFF;
+            color: #293653;
+            font-family: inherit;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            resize: vertical;
+            outline: none;
+            transition: all 0.25s ease;
+            box-sizing: border-box;
+        }
+
+        .return-reason-input::placeholder {
+            color: #A0A9C0;
+        }
+
+        .return-reason-input:focus {
+            border-color: #869EEE;
+            background: #fff;
+            box-shadow: 0 0 0 4px rgba(134, 158, 238, 0.13);
+        }
+
+        .return-modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .btn-return-cancel,
+        .btn-return-submit {
+            padding: 10px 20px;
+            border-radius: 9px;
+            font-size: 0.88rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-return-cancel {
+            background: #F1F5F9;
+            color: #64748B;
+            border: 1px solid #E2E8F0;
+        }
+
+        .btn-return-cancel:hover {
+            background: #E2E8F0;
+            color: #334155;
+        }
+
+        .btn-return-submit {
+            background: linear-gradient(120deg, #869EEE, #9B8FEA);
+            color: #fff;
+            border: none;
+            box-shadow: 0 4px 12px rgba(134, 158, 238, 0.25);
+        }
+
+        .btn-return-submit:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(134, 158, 238, 0.35);
+        }
+
+        .btn-return-submit:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 480px) {
+            .return-modal .modal-header {
+                padding: 18px 20px;
+            }
+
+            .return-modal .modal-body {
+                padding: 20px;
+            }
+
+            .return-modal-actions {
+                flex-direction: column-reverse;
+            }
+
+            .btn-return-cancel,
+            .btn-return-submit {
+                width: 100%;
+            }
+        }
+
         /* MOBILE RESPONSIVE OVERRIDES */
         @media (max-width: 768px) {
             .dashboard-container {
@@ -753,6 +967,79 @@
                 max-width: 55px;
             }
         }
+
+        .personal-info-card {
+            background: #fff;
+            border: 1px solid #e8eaf2;
+            border-radius: 14px;
+            padding: 22px 25px;
+            margin: 22px 0;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+        }
+
+        .personal-info-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .personal-info-header h3 {
+            font-size: 19px;
+            font-weight: 700;
+            color: #252b3b;
+            margin: 0 0 5px;
+        }
+
+        .personal-info-header p {
+            color: #888;
+            font-size: 13px;
+            margin: 0;
+        }
+
+        .personal-info-badge {
+            background: #eef0ff;
+            color: #869EEE;
+            padding: 7px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .personal-info-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px 30px;
+        }
+
+        .personal-info-item {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .personal-info-item span {
+            color: #888;
+            font-size: 13px;
+        }
+
+        .personal-info-item strong {
+            color: #303747;
+            font-size: 14px;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 600px) {
+            .personal-info-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .personal-info-card {
+                padding: 18px;
+            }
+        }
     </style>
 @endsection
 
@@ -763,22 +1050,49 @@
             <p class="dashboard-subtitle">Welcome back! Here's an overview of your shopping journey.</p>
         </div>
 
-        @if(session('success'))
-            <div class="alert alert-success">
-                {{ session('success') }}
-            </div>
-        @endif
+        @php
+            $customer = Auth::user();
+            $customerInfo = $customer->info;
+        @endphp
 
-        @if(session('error'))
-            <div class="alert alert-error">
-                {{ session('error') }}
+        <div class="personal-info-card">
+            <div class="personal-info-header">
+                <div>
+                    <h3>Personal Information</h3>
+                    <p></p>
+                </div>
+                <span class="personal-info-badge">
+                    <i class="fas fa-user"></i> My Profile
+                </span>
             </div>
-        @endif
+
+            <div class="personal-info-grid">
+                <div class="personal-info-item">
+                    <span>Full Name</span>
+                    <strong>{{ $customer->name ?: 'Not provided' }}</strong>
+                </div>
+
+                <div class="personal-info-item">
+                    <span>Email Address</span>
+                    <strong>{{ $customer->email ?: 'Not provided' }}</strong>
+                </div>
+
+                <div class="personal-info-item">
+                    <span>Phone Number</span>
+                    <strong>{{ $customerInfo?->phno ?? $customer->phno ?? 'Not provided' }}</strong>
+                </div>
+
+                <div class="personal-info-item">
+                    <span>Address</span>
+                    <strong>{{ $customerInfo?->address ?? $customer->address ?? 'Not provided' }}</strong>
+                </div>
+            </div>
+        </div>
 
         <!-- STATS GRID -->
-        <div class="stats-grid">
+        <!-- <div class="stats-grid"> -->
             <!-- Unique Products -->
-            <div class="stat-card">
+            <!-- <div class="stat-card">
                 <div class="stat-icon icon-products">
                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
@@ -790,10 +1104,10 @@
                     <div class="stat-value">{{ number_format($totalProductsCount) }}</div>
                     <div class="stat-label">Products Purchased</div>
                 </div>
-            </div>
+            </div> -->
 
             <!-- Total Spent -->
-            <div class="stat-card">
+            <!-- <div class="stat-card">
                 <div class="stat-icon icon-cash">
                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <line x1="12" y1="1" x2="12" y2="23"></line>
@@ -804,10 +1118,10 @@
                     <div class="stat-value">{{ currency_symbol() }}{{ number_format($totalCashSpent, 2) }}</div>
                     <div class="stat-label">Total Cash Spent</div>
                 </div>
-            </div>
+            </div> -->
 
             <!-- Total Items -->
-            <div class="stat-card">
+            <!-- <div class="stat-card">
                 <div class="stat-icon icon-items">
                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <circle cx="9" cy="21" r="1"></circle>
@@ -820,7 +1134,7 @@
                     <div class="stat-label">No. of Items Bought</div>
                 </div>
             </div>
-        </div>
+        </div> -->
 
         <!-- RECENT ORDERS -->
         <div class="orders-section">
@@ -861,7 +1175,7 @@
                                         {{ currency_symbol() }}{{ number_format($order->total_price, 2) }}</td>
                                     <td data-label="Status" id="status-container-{{ $order->id }}">
                                         @php
-                                            $displayStatus = $order->status == 'completed' ? 'payment complet' : ($order->status == 'refunded' ? 'Refund' : $order->status);
+                                            $displayStatus = $order->status == 'completed' ? 'payment complete' : ($order->status == 'refunded' ? 'Refund' : $order->status);
                                             $badgeClass = $order->status;
 
                                             if ($order->status == 'returning') {
@@ -1042,8 +1356,114 @@
             </div>
         </div>
     </div>
+
+    <!-- RETURN REQUEST MODAL -->
+    <div id="return-request-modal" class="modal-overlay" style="display: none;">
+        <div class="return-modal">
+            <div class="modal-header">
+                <h3>Request Product Return</h3>
+                <button type="button" class="close-modal" onclick="closeReturnModal()">&times;</button>
+            </div>
+
+            <div class="modal-body">
+                <p class="return-description">
+                    We're sorry that your purchase didn't meet your expectations.
+                    Please tell us why you would like to return this product.
+                </p>
+
+                <label for="return-reason" class="return-reason-label">
+                    Reason for Return <span style="color: #DC3545;">*</span>
+                </label>
+
+                <textarea
+                    id="return-reason"
+                    class="return-reason-input"
+                    placeholder="Please describe the reason for your return..."
+                    maxlength="1000"
+                ></textarea>
+
+                <div class="return-modal-actions">
+                    <button type="button" class="btn-return-cancel" onclick="closeReturnModal()">
+                        Cancel
+                    </button>
+                    <button type="button" id="submit-return-btn" class="btn-return-submit"
+                        onclick="submitReturnRequest()" disabled>
+                        Submit Request
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CANCEL ORDER MODAL -->
+    <div id="cancel-order-modal" class="modal-overlay" style="display: none;">
+        <div class="return-modal">
+            <div class="modal-header">
+                <h3>Cancel Order</h3>
+                <button type="button" class="close-modal" onclick="closeCancelModal()">&times;</button>
+            </div>
+
+            <div class="modal-body">
+                <p class="return-description">
+                    Are you sure you want to cancel this order?
+                    This action cannot be undone.
+                </p>
+
+                <div class="return-modal-actions">
+                    <button type="button" class="btn-return-cancel" onclick="closeCancelModal()">
+                        Keep Order
+                    </button>
+                    <button type="button" id="confirm-cancel-btn" class="btn-return-submit"
+                        onclick="confirmCancelOrder()">
+                        Yes, Cancel Order
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @section('scripts')
         <script>
+            // Toast Notification
+            window.showNotify = function (message, type = 'error') {
+                let toastContainer = document.getElementById('toast-container');
+
+                if (!toastContainer) {
+                    toastContainer = document.createElement('div');
+                    toastContainer.id = 'toast-container';
+                    document.body.appendChild(toastContainer);
+                }
+
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+                toast.textContent = message;
+
+                toastContainer.appendChild(toast);
+
+                requestAnimationFrame(() => {
+                    toast.classList.add('show');
+                });
+
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                    toast.classList.add('hide');
+
+                    setTimeout(() => toast.remove(), 300);
+                }, 4000);
+            };
+
+            // Display Laravel session messages
+            const successMessage = @json(session('success'));
+            const errorMessage = @json(session('error'));
+
+            if (successMessage) {
+                showNotify(successMessage, 'success');
+            }
+
+            if (errorMessage) {
+                showNotify(errorMessage, 'error');
+            }
+
             // Track currently open modal order for live timeline updates
             let currentModalOrderId = null;
             let currentModalOrderData = null;
@@ -1213,8 +1633,34 @@
                 }
             });
 
-            async function cancelOrder(orderId) {
-                if (!confirm('Are you sure you want to cancel this order?')) return;
+            let pendingCancelOrderId = null;
+
+            function cancelOrder(orderId) {
+                pendingCancelOrderId = orderId;
+                document.getElementById('cancel-order-modal').style.display = 'flex';
+                document.body.classList.add('modal-open');
+            }
+    
+            function closeCancelModal() {
+                document.getElementById('cancel-order-modal').style.display = 'none';
+                document.body.classList.remove('modal-open');
+                pendingCancelOrderId = null;
+            }
+
+            document.getElementById('cancel-order-modal').addEventListener('click', function (e) {
+                if (e.target === this) {
+                    closeCancelModal();
+                }
+            });
+
+            async function confirmCancelOrder() {
+                const orderId = pendingCancelOrderId;
+                const confirmButton = document.getElementById('confirm-cancel-btn');
+
+                if (!orderId) return;
+
+                confirmButton.disabled = true;
+                confirmButton.textContent = 'Cancelling...';
 
                 try {
                     const response = await fetch(`{{ url('dashboard/orders') }}/${orderId}/cancel`, {
@@ -1225,29 +1671,83 @@
                             'Accept': 'application/json'
                         }
                     });
+
                     const result = await response.json();
+
                     if (result.success) {
-                        // Update UI immediately
                         const statusContainer = document.getElementById(`status-container-${orderId}`);
+
                         if (statusContainer) {
-                            statusContainer.innerHTML = '<span class="status-badge status-cancelled">cancelled</span>';
+                            statusContainer.innerHTML =
+                                '<span class="status-badge status-cancelled">cancelled</span>';
                         }
+
                         const actionContainer = document.getElementById(`action-container-${orderId}`);
+
                         if (actionContainer) {
-                            actionContainer.innerHTML = '<span style="color: #94A3B8; font-size: 0.85rem;">No actions</span>';
+                            actionContainer.innerHTML =
+                                '<span style="color: #94A3B8; font-size: 0.85rem;">No actions</span>';
                         }
+
+                        closeCancelModal();
+                        showNotify(result.message || 'Order cancelled successfully.', 'success');
                     } else {
-                        alert(result.message || 'Cancellation failed');
+                        showNotify(result.message || 'Cancellation failed', 'error');
                     }
                 } catch (error) {
                     console.error(error);
-                    alert('An error occurred.');
+                    showNotify('An error occurred.', 'error');
+                } finally {
+                    confirmButton.disabled = false;
+                    confirmButton.textContent = 'Yes, Cancel Order';
                 }
             }
 
-            async function returnOrder(orderId) {
-                const reason = prompt('Why do you want to return this product?');
-                if (!reason) return;
+            // Return Request Modal
+            let pendingReturnOrderId = null;
+
+            function returnOrder(orderId) {
+                pendingReturnOrderId = orderId;
+
+                const modal = document.getElementById('return-request-modal');
+                const textarea = document.getElementById('return-reason');
+                const submitButton = document.getElementById('submit-return-btn');
+
+                textarea.value = '';
+                submitButton.disabled = true;
+
+                modal.style.display = 'flex';
+                document.body.classList.add('modal-open');
+
+                setTimeout(() => textarea.focus(), 100);
+            }
+
+            function closeReturnModal() {
+                document.getElementById('return-request-modal').style.display = 'none';
+                document.body.classList.remove('modal-open');
+
+                pendingReturnOrderId = null;
+            }
+
+            document.getElementById('return-reason').addEventListener('input', function () {
+                document.getElementById('submit-return-btn').disabled = !this.value.trim();
+            });
+
+            document.getElementById('return-request-modal').addEventListener('click', function (e) {
+                if (e.target === this) {
+                    closeReturnModal();
+                }
+            });
+
+            async function submitReturnRequest() {
+                const orderId = pendingReturnOrderId;
+                const reason = document.getElementById('return-reason').value.trim();
+                const submitButton = document.getElementById('submit-return-btn');
+
+                if (!orderId || !reason) return;
+
+                submitButton.disabled = true;
+                submitButton.textContent = 'Submitting...';
 
                 try {
                     const response = await fetch(`{{ url('dashboard/orders') }}/${orderId}/return`, {
@@ -1259,24 +1759,35 @@
                         },
                         body: JSON.stringify({ reason: reason })
                     });
+
                     const result = await response.json();
+
                     if (result.success) {
-                        // Update UI immediately
                         const statusContainer = document.getElementById(`status-container-${orderId}`);
+
                         if (statusContainer) {
-                            statusContainer.innerHTML = '<span class="status-badge status-returning">returning</span>';
+                            statusContainer.innerHTML =
+                                '<span class="status-badge status-returning">returning</span>';
                         }
+
                         const actionContainer = document.getElementById(`action-container-${orderId}`);
+
                         if (actionContainer) {
-                            actionContainer.innerHTML = '<span style="color: #94A3B8; font-size: 0.85rem;">No actions</span>';
+                            actionContainer.innerHTML =
+                                '<span style="color: #94A3B8; font-size: 0.85rem;">No actions</span>';
                         }
-                        alert(result.message);
+
+                        closeReturnModal();
+                        showNotify(result.message, 'success');
                     } else {
-                        alert(result.message || 'Return request failed');
+                        showNotify(result.message || 'Return request failed', 'error');
                     }
                 } catch (error) {
                     console.error(error);
-                    alert('An error occurred.');
+                    showNotify('An error occurred.', 'error');
+                } finally {
+                    submitButton.disabled = !document.getElementById('return-reason').value.trim();
+                    submitButton.textContent = 'Submit Request';
                 }
             }
 

@@ -504,10 +504,17 @@
         openModalBtn.onclick = () => {
             modalTitle.innerText = 'Add New Banner';
             form.reset();
+
+            compressedImageBlob = null;
+            document.getElementById('banner_image').value = '';
+
             document.getElementById('formMethod').value = 'POST';
             document.getElementById('bannerId').value = '';
+
+            preview.src = '';
             preview.style.display = 'none';
             placeholder.style.display = 'block';
+
             modal.classList.add('active');
             document.body.style.overflow = 'hidden';
         };
@@ -594,20 +601,29 @@
 
         const editBanner = (banner) => {
             modalTitle.innerText = 'Edit Banner';
+
+            compressedImageBlob = null;
+            document.getElementById('banner_image').value = '';
+
             document.getElementById('formMethod').value = 'PUT';
             document.getElementById('bannerId').value = banner.id;
+
             document.getElementById('banner_title').value = banner.title;
             document.getElementById('banner_badge').value = banner.badge_text || '';
             document.getElementById('banner_subtitle').value = banner.subtitle || '';
             document.getElementById('banner_btn_text').value = banner.button_text || 'Shop Now';
             document.getElementById('banner_btn_link').value = banner.button_link || '#';
             document.getElementById('banner_order').value = banner.order;
-            document.getElementById('banner_active').value = banner.is_active;
+            document.getElementById('banner_active').value = banner.is_active ? '1' : '0';
 
             if (banner.image_url) {
                 preview.src = `/${banner.image_url}`;
                 preview.style.display = 'block';
                 placeholder.style.display = 'none';
+            } else {
+                preview.src = '';
+                preview.style.display = 'none';
+                placeholder.style.display = 'block';
             }
 
             modal.classList.add('active');
@@ -616,8 +632,10 @@
 
         form.onsubmit = async (e) => {
             e.preventDefault();
+
             const saveBtn = document.getElementById('saveBtn');
             const originalText = saveBtn.innerText;
+
             const bannerId = document.getElementById('bannerId').value;
             const method = document.getElementById('formMethod').value;
 
@@ -625,36 +643,48 @@
             saveBtn.innerText = 'Saving...';
 
             const formData = new FormData(form);
+
             if (compressedImageBlob) {
-                const fileName = document.getElementById('banner_image').files[0].name.split('.')[0] + '.webp';
+                const originalFile = document.getElementById('banner_image').files[0];
+                const fileName = (originalFile?.name || 'banner').replace(/\.[^/.]+$/, '') + '.webp';
+
                 formData.set('image', compressedImageBlob, fileName);
             }
 
-            const url = method === 'POST' ? '{{ route("admin.banners.store") }}' : `/admin/settings/banners/${bannerId}`;
-
-            if (method === 'PUT') {
-                formData.append('_method', 'PUT');
-            }
+            const url = method === 'POST'
+                ? '{{ route("admin.banners.store") }}'
+                : `{{ url('/admin/settings/banners') }}/${bannerId}`;
 
             try {
                 const response = await fetch(url, {
                     method: 'POST',
                     body: formData,
                     headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json'
                     }
                 });
 
                 const result = await response.json();
 
+                if (!response.ok) {
+                    const errors = result.errors
+                        ? Object.values(result.errors).flat().join('\n')
+                        : result.message;
+
+                    throw new Error(errors || 'Unable to save banner.');
+                }
+
                 if (result.success) {
+                    alert(result.message);
                     location.reload();
                 } else {
-                    alert(result.message || 'Something went wrong');
+                    alert(result.message || 'Something went wrong.');
                 }
+
             } catch (error) {
-                console.error('Error:', error);
-                alert('An error occurred while saving.');
+                console.error('Banner save error:', error);
+                alert(error.message || 'An error occurred while saving.');
             } finally {
                 saveBtn.disabled = false;
                 saveBtn.innerText = originalText;
@@ -665,22 +695,48 @@
             if (!confirm('Are you sure you want to delete this banner?')) return;
 
             try {
-                const response = await fetch(`/admin/settings/banners/${id}`, {
-                    method: 'DELETE',
-                    headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                const response = await fetch(
+                    `{{ url('/admin/settings/banners') }}/${id}`,
+                    {
+                        method: 'DELETE',
+                        headers: {
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'Accept': 'application/json'
+                        }
                     }
-                });
+                );
 
                 const result = await response.json();
-                if (result.success) {
-                    document.getElementById(`banner-row-${id}`).remove();
-                } else {
-                    alert(result.message || 'Delete failed');
+
+                if (!response.ok) {
+                    throw new Error(result.message || 'Unable to delete banner.');
                 }
+
+                if (result.success) {
+                    alert(result.message);
+
+                    const row = document.getElementById(`banner-row-${id}`);
+
+                    if (row) {
+                        row.remove();
+                    }
+
+                    const tbody = document.getElementById('bannerTableBody');
+
+                    if (tbody && !tbody.querySelector('tr[id^="banner-row-"]')) {
+                        tbody.innerHTML = `
+                            <tr>
+                                <td colspan="6" style="text-align: center; padding: 40px; color: #64748B;">
+                                    No banners found. Click "Add Banner" to create one.
+                                </td>
+                            </tr>
+                        `;
+                    }
+                }
+
             } catch (error) {
-                console.error('Error:', error);
-                alert('An error occurred.');
+                console.error('Banner delete error:', error);
+                alert(error.message || 'An error occurred while deleting.');
             }
         };
 

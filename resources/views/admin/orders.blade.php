@@ -366,7 +366,7 @@
                 <select name="status" onchange="document.getElementById('filterForm').submit()"
                     style="padding: 10px 15px; border-radius: 10px; border: 1px solid #E2E8F0; background: white; font-family: inherit; font-size: 14px; font-weight: 500; color: #1E293B; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.02);">
                     <option value="">All Orders</option>
-                    <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>Payment Complet
+                    <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>Payment Complete
                     </option>
                     <option value="processing" {{ request('status') == 'processing' ? 'selected' : '' }}>Processing</option>
                     <option value="shipped" {{ request('status') == 'shipped' ? 'selected' : '' }}>Shipped</option>
@@ -417,7 +417,7 @@
                         <td>
                             <span id="order-status-{{ $order->id }}" class="status-badge status-{{ $order->status }}"
                                 style="text-transform: capitalize; width: 100%; text-align: center;">
-                                {{ $order->status === 'completed' ? 'payment complet' : ($order->status === 'refunded' ? 'Refund' : $order->status) }}
+                                {{ $order->status === 'completed' ? 'payment complete' : ($order->status === 'refunded' ? 'Refund' : $order->status) }}
                             </span>
                         </td>
                         <td id="delivery-td-{{ $order->id }}">
@@ -555,6 +555,28 @@
                 });
             }
 
+            let sellersHtml = '';
+
+            if (Array.isArray(order.sellers) && order.sellers.length > 0) {
+                sellersHtml = `
+                    <div class="detail-section">
+                        <div class="detail-section-title">Seller Information</div>
+                        ${order.sellers.map(seller => `
+                            <div style="padding: 10px 14px; background: #F8FAFC; border-radius: 10px; margin-bottom: 8px;">
+                                <div class="detail-row">
+                                    <span class="detail-label">Name</span>
+                                    <span class="detail-value">${seller.name}</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-label">Email</span>
+                                    <span class="detail-value">${seller.email}</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
             document.getElementById('modal-body').innerHTML = `
             <div class="detail-section">
                 <div class="detail-section-title">Customer Information</div>
@@ -567,6 +589,8 @@
                     <span class="detail-value">${order.customer_email}</span>
                 </div>
             </div>
+
+            ${sellersHtml}
 
             <div class="detail-section">
                 <div class="detail-section-title">Order Information</div>
@@ -581,7 +605,7 @@
                 <div class="detail-row" style="display: flex; align-items: center; justify-content: space-between;">
                     <div>
                         <span class="detail-label">Status</span>
-                        <span class="status-badge status-${order.status}" style="text-transform: capitalize;">${order.status === 'completed' ? 'payment complet' : (order.status === 'refunded' ? 'Refund' : order.status)}</span>
+                        <span class="status-badge status-${order.status}" style="text-transform: capitalize;">${order.status === 'completed' ? 'payment complete' : (order.status === 'refunded' ? 'Refund' : order.status)}</span>
                     </div>
                     ${order.status === 'cancelled' ? `
                         <button class="status-btn" onclick="refundOrder(${order.id})" style="background: #10B981; color: white; border: none; padding: 6px 15px; border-radius: 8px; cursor: pointer; font-weight: 700;">
@@ -786,7 +810,7 @@
                     const el = document.getElementById(`order-status-${o.id}`);
                     if (el) {
                         const newStatus = o.status;
-                        const displayText = newStatus === 'completed' ? 'payment complet' : (newStatus === 'refunded' ? 'Refund' : newStatus);
+                        const displayText = newStatus === 'completed' ? 'payment complete' : (newStatus === 'refunded' ? 'Refund' : newStatus);
                         if (el.innerText.toLowerCase() !== displayText.toLowerCase()) {
                             el.innerText = displayText;
                             el.className = `status-badge status-${newStatus}`;

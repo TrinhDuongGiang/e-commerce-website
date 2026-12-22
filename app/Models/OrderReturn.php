@@ -37,4 +37,37 @@ class OrderReturn extends Model
     {
         return $this->order->admin;
     }
+
+    public function processReturnPayment($imagePath)
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($imagePath) {
+            $return = self::whereKey($this->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$return || $return->status !== 'picked_up') {
+                return 0;
+            }
+
+            $app = DeliveryApplication::where('delivery_boy_id', $return->delivery_boy_id)
+                ->where('status', 'approved')
+                ->first();
+
+            $fee = $app ? $app->delivery_fee : 0;
+
+            $storeOwner = $return->storeOwner;
+            $deliveryBoy = $return->deliveryBoy;
+
+            if ($fee > 0 && $deliveryBoy) {
+                $deliveryBoy->increment('balance', $fee);
+            }
+
+            $return->update([
+                'status' => 'completed',
+                'store_image' => $imagePath
+            ]);
+
+            return $fee > 0 ? $fee : 0;
+        });
+    }
 }

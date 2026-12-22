@@ -10,6 +10,7 @@ use Srmklive\PayPal\Services\PayPal as PayPalClient;
 use App\Models\Order;
 use App\Models\Product;
 use App\Mail\OrderStatusMail;
+use App\Models\OrderReturn;
 
 class OrderController extends Controller
 {
@@ -30,6 +31,23 @@ class OrderController extends Controller
         }
 
         $orders = $query->orderBy('created_at', 'desc')->paginate(15);
+
+        // Get Seller information for products in the current orders
+        $sellerIds = $orders->getCollection()
+            ->flatMap(function ($order) {
+                return collect($order->items_json ?? [])
+                    ->pluck('seller_id');
+            })
+            ->filter()
+            ->unique()
+            ->values();
+
+        $sellersById = $sellerIds->isNotEmpty()
+            ? \App\Models\User::whereIn('id', $sellerIds)
+                ->get(['id', 'name', 'email'])
+                ->keyBy('id')
+            : collect();
+
         $deliveryBoys = \App\Models\User::where('role', 'delivery_boy')
             ->whereHas('applications', function ($q) {
                 $q->where('store_owner_id', Auth::id())
@@ -46,12 +64,27 @@ class OrderController extends Controller
         }
 
         // Pre-build JSON for the details modal (avoids Blade parse issues with closures)
-        $ordersJson = $orders->map(function ($order) {
+        $ordersJson = $orders->map(function ($order) use ($sellersById) {
             return [
                 'id' => $order->id,
                 'customer_name' => $order->user->name,
                 'customer_email' => $order->user->email,
                 'items' => $order->items_json,
+                'sellers' => collect($order->items_json ?? [])
+                    ->pluck('seller_id')
+                    ->filter()
+                    ->unique()
+                    ->map(function ($sellerId) use ($sellersById) {
+                        $seller = $sellersById->get($sellerId);
+
+                        return $seller ? [
+                            'name' => $seller->name,
+                            'email' => $seller->email,
+                        ] : null;
+                    })
+                    ->filter()
+                    ->values()
+                    ->all(),
                 'total_price' => $order->total_price,
                 'total_items' => $order->total_items,
                 'status' => $order->status,
@@ -206,98 +239,169 @@ class OrderController extends Controller
 
         return response()->json(['success' => true, 'message' => 'Delivery partner assigned successfully!']);
     }
+ 
     public function refundOrder(Request $request, $id)
     {
-        $order = Order::findOrFail($id);
-
-        $adminId = auth()->user()->role === 'admin' ? auth()->id() : auth()->user()->admin_id;
-        if ($order->admin_id != $adminId) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
-        }
-
-        if ($order->status !== 'cancelled') {
-            return response()->json(['success' => false, 'message' => 'Only cancelled orders can be refunded.']);
-        }
+        $user = auth()->user();
 
         try {
-            \Illuminate\Support\Facades\DB::beginTransaction();
+            $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user) {
+                $order = Order::whereKey($id)->lockForUpdate()->firstOrFail();
+                $items = collect($order->items_json ?? []);
 
-            // 1. Process Refund based on payment method
-            if ($order->payment_intent_id) {
-                if ($order->payment_method === 'paypal') {
-                    $provider = new PayPalClient;
-                    $provider->setApiCredentials(config('paypal'));
-                    $provider->getAccessToken();
-
-                    // Get Order details to find the capture ID
-                    $paypalOrder = $provider->showOrderDetails($order->payment_intent_id);
-
-                    if (isset($paypalOrder['purchase_units'][0]['payments']['captures'][0]['id'])) {
-                        $capture = $paypalOrder['purchase_units'][0]['payments']['captures'][0];
-                        $captureId = $capture['id'];
-                        $captureAmount = (float) $capture['amount']['value'];
-
-                        // Full refund for the capture
-                        $refundResponse = $provider->refundCapturedPayment(
-                            $captureId,
-                            (string) $order->id,
-                            $captureAmount,
-                            'Order cancelled by buyer/admin'
-                        );
-
-                        if (isset($refundResponse['status']) && !in_array($refundResponse['status'], ['COMPLETED', 'PENDING'])) {
-                            throw new \Exception("PayPal Refund Failed: " . ($refundResponse['error']['message'] ?? json_encode($refundResponse)));
-                        }
-                    } else {
-                        // If we can't find the capture ID, it might be because it's an old order or something went wrong
-                        \Illuminate\Support\Facades\Log::warning("PayPal capture ID not found for order #{$order->id}");
-                    }
-                } else {
-                    // Default to Stripe for 'stripe' or if no method set (legacy)
-                    \Stripe\Stripe::setApiKey(env('STRIPE_SECRET'));
-                    \Stripe\Refund::create([
-                        'payment_intent' => $order->payment_intent_id,
-                    ]);
+                if ($items->isEmpty()) {
+                    return [
+                        'success' => false,
+                        'message' => 'Order items are missing.',
+                        'status' => 422,
+                    ];
                 }
+
+                // Check order ownership.
+                if ($user->role === 'seller') {
+                    $ownsOrder = (int) $order->admin_id === (int) $user->admin_id
+                        && $items->every(function ($item) use ($user) {
+                            return (int) ($item['seller_id'] ?? 0) === (int) $user->id;
+                        });
+                } elseif ($user->role === 'admin') {
+                    $ownsOrder = (int) $order->admin_id === (int) $user->id
+                        && $items->every(function ($item) {
+                            return empty($item['seller_id']);
+                        });
+                } else {
+                    $ownsOrder = false;
+                }
+
+                if (!$ownsOrder) {
+                    return [
+                        'success' => false,
+                        'message' => 'Unauthorized to refund this order.',
+                        'status' => 403,
+                    ];
+                }
+
+                // Prevent duplicate refunds.
+                if ($order->status === 'refunded' || $order->stripe_refund_id) {
+                    return [
+                        'success' => false,
+                        'message' => 'This order has already been refunded or has a previous refund request.',
+                        'status' => 422,
+                    ];
+                }
+
+                // Cancelled orders can be refunded immediately.
+                // Returning orders require a completed return request.
+                if ($order->status === 'returning') {
+                    $returnCompleted = OrderReturn::where('order_id', $order->id)
+                        ->where('status', 'completed')
+                        ->exists();
+
+                    if (!$returnCompleted) {
+                        return [
+                            'success' => false,
+                            'message' => 'The returned product must be received by the store before issuing a refund.',
+                            'status' => 422,
+                        ];
+                    }
+                } elseif ($order->status !== 'cancelled') {
+                    return [
+                        'success' => false,
+                        'message' => 'Only cancelled orders or completed return requests can be refunded.',
+                        'status' => 422,
+                    ];
+                }
+
+                $refundAmount = (float) $order->total_price;
+
+                if ($refundAmount <= 0) {
+                    return [
+                        'success' => false,
+                        'message' => 'Invalid refund amount.',
+                        'status' => 422,
+                    ];
+                }
+
+                $customer = \App\Models\User::whereKey($order->user_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Get and lock the Admin/Seller who owns this order.
+                $storeOwner = \App\Models\User::whereKey($user->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Add refunded money to Customer balance.
+                $customer->increment('balance', $refundAmount);
+
+                // Deduct the same amount from Admin/Seller balance.
+                $storeOwner->decrement('balance', $refundAmount);
+
+                $originalStatus = $order->status;
+
+                $order->update([
+                    'status' => 'refunded',
+                    'refunded_at' => now(),
+                ]);
+
+                // Restore stock for returned orders after the refund is completed.
+                // Cancelled orders already restored their stock when cancelled.
+                if ($originalStatus === 'returning') {
+                    foreach ($items as $item) {
+                        if (is_array($item)) {
+                            $this->restoreOrderItemStock($item);
+                        }
+                    }
+                }
+
+                return [
+                    'success' => true,
+                    'message' => 'Refund successfully added to the customer wallet.',
+                    'status' => 200,
+                    'order' => $order,
+                ];
+            });
+
+            if (!$result['success']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $result['message'],
+                ], $result['status']);
             }
 
-            // 2. Update Internal Balances (Optional, depending on if you still want to track)
-            $buyer = $order->user;
-            $admin = \Illuminate\Support\Facades\Auth::user();
+            $order = $result['order'];
 
-            if ($buyer) {
-                // Add money back to buyer balance (virtual wallet)
-                $buyer->increment('balance', $order->total_price);
-
-                // Subtract from admin balance
-                $admin->decrement('balance', $order->total_price);
-            }
-
-            $order->update(['status' => 'refunded']);
-
-            // Mark notification as read
-            Auth::user()->unreadNotifications()
+            // Mark cancellation notification as read.
+            $user->unreadNotifications()
                 ->where('type', 'App\Notifications\OrderCancelledNotification')
                 ->where('data->order_id', $order->id)
                 ->get()
                 ->markAsRead();
 
-            // 3. Inform User via Email
             try {
-                \Illuminate\Support\Facades\Mail::to($order->user->email)
-                    ->send(new \App\Mail\OrderStatusMail($order, 'refunded'));
+                if ($order->user && $order->user->email) {
+                    Mail::to($order->user->email)
+                        ->send(new OrderStatusMail($order, 'refunded'));
+                }
             } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error("Refund Email Failed: " . $e->getMessage());
+                \Log::error(
+                    "Refund email failed for order #{$order->id}: " . $e->getMessage()
+                );
             }
 
-            \Illuminate\Support\Facades\DB::commit();
-            $methodName = $order->payment_method === 'paypal' ? 'PayPal' : 'Stripe';
-            return response()->json(['success' => true, 'message' => "Refund processed via $methodName successfully!"]);
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+            ]);
 
         } catch (\Exception $e) {
-            \Illuminate\Support\Facades\DB::rollBack();
-            \Illuminate\Support\Facades\Log::error("Refund Error for order #{$id}: " . $e->getMessage());
-            return response()->json(['success' => false, 'message' => 'Refund Failed: ' . $e->getMessage()]);
+            \Log::error(
+                "Wallet refund failed for order #{$id}: " . $e->getMessage()
+            );
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Refund failed. Please try again.',
+            ], 500);
         }
     }
 }

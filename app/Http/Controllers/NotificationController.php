@@ -19,19 +19,55 @@ class NotificationController extends Controller
         $adminId = $user->role === 'admin' ? $user->id : $user->admin_id;
 
         // 1. Order Notifications (Paid/Completed)
-        $newOrders = Order::with('user')
-            ->where('admin_id', $adminId)
-            ->where('status', 'completed')
+        $orderNotificationsQuery = Order::where('admin_id', $adminId)
+            ->where('status', 'completed');
+
+        // Sellers only receive notifications for orders containing their products
+        if ($user->role === 'seller') {
+            $orderNotificationsQuery->whereJsonContains('items_json', [
+                'seller_id' => (int) $user->id
+            ]);
+        }
+
+        $newOrders = (clone $orderNotificationsQuery)
+            ->with('user')
             ->orderBy('created_at', 'desc')
             ->take(5)
             ->get();
-        $newOrdersCount = Order::where('admin_id', $adminId)->where('status', 'completed')->count();
+
+        $newOrdersCount = $orderNotificationsQuery->count();
 
         $mappedOrders = $newOrders->map(function ($o) {
             return [
                 'id' => $o->id,
                 'customer' => $o->user->name ?? 'Guest',
                 'time' => $o->created_at->diffForHumans(),
+            ];
+        });
+
+        // 1.1. Cancelled Order Notifications
+        $cancelledOrdersQuery = Order::where('admin_id', $adminId)
+            ->where('status', 'cancelled');
+
+        if ($user->role === 'seller') {
+            $cancelledOrdersQuery->whereJsonContains('items_json', [
+                'seller_id' => (int) $user->id
+            ]);
+        }
+
+        $cancelledOrders = (clone $cancelledOrdersQuery)
+            ->with('user')
+            ->orderBy('updated_at', 'desc')
+            ->take(5)
+            ->get();
+
+        $cancelledCount = $cancelledOrdersQuery->count();
+
+        $mappedCancelledOrders = $cancelledOrders->map(function ($o) {
+            return [
+                'id' => $o->id,
+                'customer' => $o->user->name ?? 'Guest',
+                'time' => $o->updated_at->diffForHumans(),
             ];
         });
 
@@ -117,7 +153,9 @@ class NotificationController extends Controller
         return response()->json([
             'orders' => [
                 'count' => $newOrdersCount,
-                'items' => $mappedOrders
+                'items' => $mappedOrders,
+                'cancelled_count' => $cancelledCount,
+                'cancelled_items' => $mappedCancelledOrders
             ],
             'delivery' => [
                 'count' => $deliveryNotifCount,

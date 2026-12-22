@@ -853,11 +853,11 @@
                             class="dropdown-link {{ request()->routeIs('admin.banners') ? 'active' : '' }}">Home
                             Banners</a>
                     </li>
-                    <li class="dropdown-item">
+                    <!-- <li class="dropdown-item">
                         <a href="{{ route('admin.settings.auto-delete') }}"
                             class="dropdown-link {{ request()->routeIs('admin.settings.auto-delete') ? 'active' : '' }}">Auto
                             Delete Data</a>
-                    </li>
+                    </li> -->
                 </ul>
             </li>
         </ul>
@@ -1736,11 +1736,8 @@
             }
         }
 
-        function startNotificationStreaming() {
-            const eventSource = new EventSource("{{ route('sse.stream') }}");
-
-            eventSource.addEventListener('update', (event) => {
-                const data = JSON.parse(event.data);
+        function setupNotificationUpdates() {
+            function renderNotifications(data) {
 
                 // 1. Update Order Notifications
                 const orderBadge = document.getElementById('orderBadge');
@@ -1959,17 +1956,32 @@
                         returnNotifList.innerHTML = '<div class="no-notif">No new return requests.</div>';
                     }
                 }
-            });
+            }
 
-            eventSource.onerror = (err) => {
-                console.error("EventSource failed:", err);
-                eventSource.close();
-                // Retry after 10 seconds if connection drops
-                setTimeout(startNotificationStreaming, 10000);
-            };
+            function startNotificationPolling() {
+                const poll = () => {
+                    fetch("{{ route('admin.notifications.poll') }}", {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store'
+                    })
+                    .then(response => {
+                        if (!response.ok) throw new Error('Polling failed');
+                        return response.json();
+                    })
+                    .then(data => renderNotifications(data))
+                    .catch(error => console.error('Notification polling:', error));
+                };
+
+                poll();
+                setInterval(poll, 5000);
+            }
+
+            startNotificationPolling();
         }
 
-        startNotificationStreaming();
+        @if(!($approvalMode ?? false))
+            setupNotificationUpdates();
+        @endif
     </script>
 
     @yield('scripts')

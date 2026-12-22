@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\ProductReview;
 use App\Models\User;
+use App\Models\Order;
 use App\Notifications\NewProductReviewNotification;
 use App\Notifications\ReviewReplyNotification;
 use Illuminate\Http\Request;
@@ -24,25 +25,23 @@ class ReviewController extends Controller
 
         $product = Product::findOrFail($productId);
 
-        // Check if user already reviewed this product
         $existing = ProductReview::where('product_id', $productId)
             ->where('user_id', auth()->id())
             ->first();
 
         if ($existing) {
-            // Update existing review
             $existing->update([
                 'rating' => $request->rating,
                 'title' => $request->title,
                 'comment' => $request->comment,
             ]);
 
-            // Reload with relationships
             $existing->load('product', 'user');
 
-            // Notify seller and admin about the updated review
+            // Notify the seller and product owner admin.
             if ($product->seller_id) {
                 $seller = User::find($product->seller_id);
+
                 if ($seller) {
                     $seller->notify(new NewProductReviewNotification($existing));
                 }
@@ -50,6 +49,7 @@ class ReviewController extends Controller
 
             if ($product->admin_id) {
                 $admin = User::find($product->admin_id);
+
                 if ($admin) {
                     $admin->notify(new NewProductReviewNotification($existing));
                 }
@@ -72,9 +72,10 @@ class ReviewController extends Controller
 
         $review->load('product', 'user');
 
-        // Notify seller and admin about the new review
+        // Notify the seller and product owner admin.
         if ($product->seller_id) {
             $seller = User::find($product->seller_id);
+
             if ($seller) {
                 $seller->notify(new NewProductReviewNotification($review));
             }
@@ -82,6 +83,7 @@ class ReviewController extends Controller
 
         if ($product->admin_id) {
             $admin = User::find($product->admin_id);
+
             if ($admin) {
                 $admin->notify(new NewProductReviewNotification($review));
             }
@@ -95,7 +97,7 @@ class ReviewController extends Controller
     }
 
     /**
-     * Delete a review.
+     * Delete a review. Customers can only delete their own reviews.
      */
     public function destroy($id)
     {
@@ -111,38 +113,51 @@ class ReviewController extends Controller
         ]);
     }
 
-    /**
-     * Store a reply to a product review (Admin/Seller only).
-     */
     public function storeReply(Request $request, $reviewId)
     {
         $request->validate([
             'reply' => 'required|string|max:1000',
         ]);
 
-        $review = ProductReview::with(['product'])->findOrFail($reviewId);
+        $review = ProductReview::with(['product', 'user'])
+            ->findOrFail($reviewId);
+
         $user = auth()->user();
 
-        // Check if user is authorized to reply (must be admin or product seller/admin)
-        $isAdmin = $user->role === 'admin';
-        $isSeller = $user->id === $review->product->seller_id;
-        $isProductAdmin = $user->id === $review->product->admin_id;
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated.',
+            ], 401);
+        }
 
-        if (!($isAdmin || $isSeller || $isProductAdmin)) {
+        // Normalize role to avoid case-sensitive comparison issues.
+        $role = strtolower(trim((string) $user->role));
+
+        // Admin can reply to every review.
+        $isAdmin = $role === 'admin';
+
+        // Seller can reply only to reviews of their own products.
+        $isSeller = $role === 'seller'
+            && $review->product
+            && (int) $review->product->seller_id === (int) $user->id;
+
+        if (!$isAdmin && !$isSeller) {
             return response()->json([
                 'success' => false,
                 'message' => 'You are not authorized to reply to this review.',
             ], 403);
         }
 
+        // Create or update the existing reply.
         $review->update([
             'reply' => $request->reply,
             'replied_by' => $user->id,
             'replied_at' => now(),
         ]);
 
-        // Notify the reviewer
-        $review->user->notify(new \App\Notifications\ReviewReplyNotification($review));
+        // Notify the customer who submitted the review.
+        $review->user->notify(new ReviewReplyNotification($review));
 
         return response()->json([
             'success' => true,
@@ -152,26 +167,29 @@ class ReviewController extends Controller
     }
 
     /**
-     * Get reviews for a product (for admin/seller panel).
+     * Get reviews for a specific product.
      */
     public function getProductReviews($productId)
     {
         $product = Product::findOrFail($productId);
         $user = auth()->user();
 
-        // Check authorization
         $isAdmin = $user->role === 'admin';
-        $isSeller = $user->id === $product->seller_id;
-        $isProductAdmin = $user->id === $product->admin_id;
 
-        if (!($isAdmin || $isSeller || $isProductAdmin)) {
+        $isSeller = $user->role === 'seller'
+            && (int) $product->seller_id === (int) $user->id;
+
+        if (!$isAdmin && !$isSeller) {
             return response()->json([
                 'success' => false,
                 'message' => 'You are not authorized to view these reviews.',
             ], 403);
         }
 
-        $reviews = $product->reviews()->with(['user', 'repliedByUser'])->latest()->get();
+        $reviews = $product->reviews()
+            ->with(['user', 'repliedByUser'])
+            ->latest()
+            ->get();
 
         return response()->json([
             'success' => true,
@@ -180,46 +198,47 @@ class ReviewController extends Controller
     }
 
     /**
-     * Get all reviews for admin panel with buyer verification.
+     * Get reviews for the Admin or Seller review management page.
      */
     public function getAllReviewsForAdmin()
     {
         $user = auth()->user();
 
-        // Only admin can access
-        if ($user->role !== 'admin' && $user->role !== 'seller') {
+        if (!in_array($user->role, ['admin', 'seller'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'You are not authorized.',
             ], 403);
         }
 
-        // Get reviews
-        if ($user->role === 'admin') {
-            // Admin sees all reviews
-            $reviews = ProductReview::with(['product', 'user', 'repliedByUser'])
-                ->latest()
-                ->get();
-        } else {
-            // Seller sees only their product reviews
-            $reviews = ProductReview::whereHas('product', function ($query) use ($user) {
-                $query->where('seller_id', $user->id)->orWhere('admin_id', $user->id);
-            })
-            ->with(['product', 'user', 'repliedByUser'])
-            ->latest()
-            ->get();
+        $query = ProductReview::with([
+            'product',
+            'user',
+            'repliedByUser',
+        ]);
+
+        if ($user->role === 'seller') {
+            // Only include products created by this seller.
+            $query->whereHas('product', function ($productQuery) use ($user) {
+                $productQuery->where('seller_id', $user->id);
+            });
         }
 
-        // Add buyer verification info
+        // Admin sees all reviews; Seller sees only their own product reviews.
+        $reviews = $query->latest()->get();
+
+        // Add buyer verification information.
         $reviews = $reviews->map(function ($review) {
-            // Check if user has purchased this product by looking in orders items_json
-            $hasPurchased = \App\Models\Order::where('user_id', $review->user_id)
+            $hasPurchased = Order::where('user_id', $review->user_id)
                 ->whereJsonContains('items_json', [
-                    'id' => $review->product_id
+                    'id' => $review->product_id,
                 ])
                 ->exists();
-            
-            return array_merge($review->toArray(), ['has_purchased' => $hasPurchased]);
+
+            return array_merge(
+                $review->toArray(),
+                ['has_purchased' => $hasPurchased]
+            );
         });
 
         return response()->json([

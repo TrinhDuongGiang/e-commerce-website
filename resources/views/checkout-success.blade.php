@@ -71,8 +71,38 @@
         }
     });
 
-    // Clear cart on success
+    // Remove only successfully purchased cart items.
     const userId = "{{ Auth::id() }}";
-    localStorage.removeItem(`cart_user_${userId}`);
+    const purchasedCartKeys = @json($purchasedCartKeys ?? []);
+    const cartStorageKey = `cart_user_${userId}`;
+
+    console.log('===== CART CLEANUP DEBUG =====');
+    console.log('User ID:', userId);
+    console.log('Storage key:', cartStorageKey);
+    console.log('Purchased cart keys:', purchasedCartKeys);
+
+    try {
+        const storedCart = localStorage.getItem(cartStorageKey);
+        console.log('Cart before cleanup:', storedCart);
+
+        const cartItems = JSON.parse(storedCart || '{}');
+
+        if (!Array.isArray(purchasedCartKeys)) {
+            console.error('Purchased cart keys is not an array!');
+        } else {
+            purchasedCartKeys.forEach(key => {
+                console.log('Deleting cart key:', key);
+                delete cartItems[String(key)];
+            });
+        }
+
+        localStorage.setItem(cartStorageKey, JSON.stringify(cartItems));
+
+        console.log('Cart after cleanup:', localStorage.getItem(cartStorageKey));
+        console.log('===== END CART CLEANUP DEBUG =====');
+
+    } catch (error) {
+        console.error('Unable to update cart after payment:', error);
+    }
 </script>
 @endsection

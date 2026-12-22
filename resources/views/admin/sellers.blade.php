@@ -299,12 +299,24 @@
                         </td>
                         <td>{{ $seller->email }}</td>
                         <td>
-                            @if($seller->approver)
-                                <div style="font-weight: 600; color: var(--admin-primary);">{{ $seller->approver->name }}</div>
-                                <div style="font-size: 11px; color: #64748B;">Admin ID: #{{ $seller->approver->id }}</div>
-                            @else
-                                <span style="color: #A0AEC0; font-style: italic;">Direct Registry</span>
-                            @endif
+                            @php
+                            $assignment = $seller->sellerAssignments->first();
+                        @endphp
+
+                        @if($assignment && $assignment->status === 'approved' && $assignment->admin)
+                            <div style="font-weight: 600; color: var(--admin-primary);">
+                                {{ $assignment->admin->name }}
+                            </div>
+                            <div style="font-size: 11px; color: #64748B;">
+                                Admin ID: #{{ $assignment->admin->id }}
+                            </div>
+                        @elseif($assignment && $assignment->status === 'pending')
+                            <span style="color: #D97706; font-style: italic;">Awaiting approval</span>
+                        @elseif($assignment && $assignment->status === 'rejected')
+                            <span style="color: #EF4444; font-style: italic;">Rejected</span>
+                        @else
+                            <span style="color: #A0AEC0; font-style: italic;">Not assigned</span>
+                        @endif
                         </td>
                         <td>{{ $seller->created_at->format('M d, Y') }}</td>
                         <td>
@@ -322,6 +334,10 @@
                                 @endif
                             @elseif($seller->is_blocked)
                                 <span class="status-badge status-blocked" id="status-{{ $seller->id }}">Blocked</span>
+                            @elseif($seller->sellerAssignments->first()?->status === 'pending')
+                                <span class="status-badge status-pending" id="status-{{ $seller->id }}">Pending</span>
+                            @elseif($seller->sellerAssignments->first()?->status === 'rejected')
+                                <span class="status-badge status-blocked" id="status-{{ $seller->id }}">Rejected</span>
                             @else
                                 <span class="status-badge status-active" id="status-{{ $seller->id }}">Active</span>
                             @endif
@@ -329,6 +345,18 @@
                         <td>
                             <div class="actions-flex">
                                 @if(!$seller->trashed())
+
+                                    @if($seller->sellerAssignments->first()?->status === 'pending')
+                                        <button class="btn-save" style="padding: 5px 10px; font-size: 11px;"
+                                            onclick="reviewSeller({{ $seller->id }}, 'approve')">
+                                            Approve
+                                        </button>
+
+                                        <button class="btn-block-action"
+                                            onclick="reviewSeller({{ $seller->id }}, 'reject')">
+                                            Reject
+                                        </button>
+                                    @endif
 
                                     <button class="btn-block-action" id="block-btn-{{ $seller->id }}"
                                         onclick="toggleBlock({{ $seller->id }})">
@@ -387,6 +415,42 @@
                     <button type="submit" class="btn-save btn-destructive">Confirm and Delete All Data</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+        <!-- Seller Review Confirmation Modal -->
+    <div class="modal-overlay" id="reviewSellerModal">
+        <div class="modal-container" style="max-width: 420px; text-align: center;">
+
+            <div id="reviewSellerIcon"
+                style="width: 64px; height: 64px; border-radius: 50%; background: #E1F7E3;
+                color: #16A34A; display: flex; align-items: center;
+                justify-content: center; margin: 0 auto 20px; font-size: 30px;">
+                ✓
+            </div>
+
+            <div class="modal-header" style="margin-bottom: 15px;">
+                <h2 id="reviewSellerTitle">Approve Seller Request</h2>
+
+                <p id="reviewSellerMessage"
+                    style="font-size: 14px; color: #64748B; margin-top: 10px; line-height: 1.6;">
+                    Are you sure you want to approve this seller?
+                </p>
+            </div>
+
+            <div class="modal-footer" style="justify-content: center;">
+                <button type="button" class="btn-cancel"
+                    onclick="closeModal('reviewSellerModal')">
+                    Cancel
+                </button>
+
+                <button type="button" class="btn-save"
+                    id="reviewSellerConfirmBtn"
+                    onclick="confirmSellerReview()">
+                    Confirm Approval
+                </button>
+            </div>
+
         </div>
     </div>
 @endsection
@@ -473,6 +537,90 @@
                 console.error(error);
             } finally {
                 btn.disabled = false;
+            }
+        }
+
+        let currentSellerId = null;
+        let currentReviewAction = null;
+
+        // Open Seller Review Modal
+        function reviewSeller(sellerId, action) {
+            currentSellerId = sellerId;
+            currentReviewAction = action;
+
+            const icon = document.getElementById('reviewSellerIcon');
+            const title = document.getElementById('reviewSellerTitle');
+            const message = document.getElementById('reviewSellerMessage');
+            const confirmBtn = document.getElementById('reviewSellerConfirmBtn');
+
+            if (action === 'approve') {
+                icon.innerText = '✓';
+                icon.style.background = '#E1F7E3';
+                icon.style.color = '#16A34A';
+
+                title.innerText = 'Approve Seller Request';
+                message.innerText =
+                    'Are you sure you want to approve this seller? The seller will be allowed to manage their own products.';
+
+                confirmBtn.innerText = 'Confirm Approval';
+                confirmBtn.style.background = '#16A34A';
+            } else {
+                icon.innerText = '!';
+                icon.style.background = '#FEE2E2';
+                icon.style.color = '#DC2626';
+
+                title.innerText = 'Reject Seller Request';
+                message.innerText =
+                    'Are you sure you want to reject this seller request? The seller will not be allowed to add products.';
+
+                confirmBtn.innerText = 'Confirm Rejection';
+                confirmBtn.style.background = '#DC2626';
+            }
+
+            openModal('reviewSellerModal');
+        }
+
+        // Confirm Seller Review
+        async function confirmSellerReview() {
+            if (!currentSellerId || !currentReviewAction) return;
+
+            const confirmBtn = document.getElementById('reviewSellerConfirmBtn');
+            confirmBtn.disabled = true;
+            confirmBtn.innerText = 'Processing...';
+
+            try {
+                const formData = new FormData();
+                formData.append('_method', 'PATCH');
+                formData.append('_token', '{{ csrf_token() }}');
+
+                const response = await fetch(
+                    `{{ url('admin/settings/sellers') }}/${currentSellerId}/${currentReviewAction}`,
+                    {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        }
+                    }
+                );
+
+                const result = await response.json();
+
+                if (result.success) {
+                    closeModal('reviewSellerModal');
+                    location.reload();
+                } else {
+                    alert(result.message || 'Unable to process seller request.');
+                }
+            } catch (error) {
+                console.error(error);
+                alert('An error occurred while processing the request.');
+            } finally {
+                confirmBtn.disabled = false;
+                confirmBtn.innerText =
+                    currentReviewAction === 'approve'
+                        ? 'Confirm Approval'
+                        : 'Confirm Rejection';
             }
         }
     </script>
