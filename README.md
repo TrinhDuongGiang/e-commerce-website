@@ -1,88 +1,244 @@
-# Multi-Vendor E-Commerce Website
+# Online Shopping Website
 
-A web-based multi-vendor e-commerce system developed with Laravel 12. The application provides an online shopping environment connecting customers, administrators, sellers, and delivery partners through dedicated interfaces and role-based functions.
+A web-based e-commerce platform developed with Laravel 12, designed to provide an integrated online shopping environment for customers, administrators, sellers, and delivery partners.
 
-The system covers the main e-commerce processes, including product browsing, shopping cart management, checkout, payment processing, order management, delivery operations, and product returns.
+The system supports the main e-commerce operations, including product management, product discovery, shopping cart management, checkout, online payment, order processing, delivery management, product reviews, and return handling. Each user role is provided with a dedicated interface and role-based access to its corresponding functions.
 
-## Key Features
+## Application Screenshots
 
-### Customer
+![Customer Interface](screenshots/Screenshot%202026-12-22%20211158.png)
 
-- Browse products by category, search, and apply filters.
-- View product details, images, variants, prices, and stock availability.
-- Manage shopping carts and complete checkout.
-- Make payments through Stripe and PayPal.
-- Track order status and delivery progress.
-- Submit product reviews and ratings.
-- View special offers and promotional banners.
-- Submit product return requests.
+![Administrator Interface](screenshots/Screenshot%202026-12-22%20211209.png)
 
-### Administrator
+![Application Interface](screenshots/Screenshot%202026-12-24%20090457.png)
 
-- Manage products, categories, banners, and platform settings.
-- Monitor revenue, orders, and product performance through dashboard analytics.
-- Manage customer, seller, and delivery partner accounts.
-- Review seller and delivery partner applications.
-- Assign delivery partners to orders.
-- Manage order statuses, returns, and refunds.
-- Configure currencies and exchange rates.
-- Manage multiple administrator accounts.
-- Configure automatic data cleanup settings.
+## Table of Contents
 
-### Seller
+- [Overview](#overview)
+- [System Modules](#system-modules)
+  - [Customer Module](#1-customer-module)
+  - [Administrator Module](#2-administrator-module)
+  - [Seller Module](#3-seller-module)
+  - [Delivery Partner Module](#4-delivery-partner-module)
+- [Authentication and Notification](#authentication-and-notification)
+- [Payment and Currency Management](#payment-and-currency-management)
+- [Technology Stack](#technology-stack)
+- [Repository Structure](#repository-structure)
+- [Installation and Setup](#installation-and-setup)
+  - [Prerequisites](#1-prerequisites)
+  - [Clone the Repository](#2-clone-the-repository)
+  - [Backend Setup](#3-backend-setup)
+  - [Frontend Setup](#4-frontend-setup)
+  - [Database Configuration](#5-database-configuration)
+  - [Environment Configuration](#6-environment-configuration)
+- [Running the Application](#running-the-application)
+- [Application Access](#application-access)
+- [Security](#security)
+- [Project Scope and Limitations](#project-scope-and-limitations)
 
-- Manage store products, product variants, prices, and stock.
-- Monitor store performance and sales information.
-- View and manage orders related to their products.
-- Handle product return requests.
-- Manage delivery partner assignments for their store.
-- View customer information associated with purchases.
+## Overview
 
-### Delivery Partner
+The Online Shopping Website is developed as a role-based e-commerce system using the Laravel framework. It integrates customer shopping activities with product administration, seller operations, and delivery management in a centralized application.
 
-- Apply to work with stores.
-- View and accept assigned delivery tasks.
-- Manage order pickup and delivery processes.
-- Verify delivery operations using scanning and image evidence.
-- Handle return pickup requests.
-- View delivery history and earnings information.
+The system supports four primary user roles:
 
-## Authentication and Communication
+| User Role | Description |
+|---|---|
+| Customer | Browses products, places orders, makes payments, and tracks purchases. |
+| Administrator | Manages platform operations, products, users, orders, and system settings. |
+| Seller | Manages assigned store products, inventory, orders, and customer-related operations. |
+| Delivery Partner | Handles delivery assignments, order pickup, delivery confirmation, and return collection. |
 
+Each role has a dedicated dashboard and corresponding management interfaces. Middleware and authentication guards are used to control access to role-specific functions.
+
+## System Modules
+
+### 1. Customer Module
+
+The Customer module provides product discovery, shopping, payment, and order management functions.
+
+- Customer registration and login.
 - Email-based OTP verification during registration.
-- OTP-based password reset.
-- Role-based access control for different user types.
+- Password recovery and reset through OTP verification.
+- Customer dashboard and profile management.
+- Browse products by category.
+- Search products and apply product filters.
+- View product details, images, prices, stock availability, and product variants.
+- Add products to the shopping cart.
+- Update product quantities and remove cart items.
+- Manage shopping cart information.
+- Proceed through the checkout process.
+- Complete online payments using Stripe.
+- View order history and order details.
+- Track order status and delivery progress.
+- Cancel eligible orders.
+- Submit product return requests.
+- View return request status and related information.
+- Submit product ratings and reviews.
+- View promotional banners and special offers.
+- Manage account information and delivery addresses.
+
+### 2. Administrator Module
+
+The Administrator module provides centralized management and monitoring capabilities.
+
+- Administrator login and dashboard.
+- Overview of orders, revenue, products, and platform activities.
+- Dashboard analytics and business performance charts.
+- Product creation, editing, and deletion.
+- Product category management.
+- Product variant and inventory management.
+- Banner management and promotional content configuration.
+- Customer account management.
+- Administrator account management.
+- Seller account and application management.
+- Review seller applications and approve, reject, or block seller assignments.
+- Delivery partner account management.
+- Review delivery partner applications and store connection requests.
+- View and manage platform orders.
+- Monitor order processing and delivery statuses.
+- Manage product return requests.
+- Handle eligible order cancellations and refunds.
+- View customer reviews and respond to product feedback.
+- Manage platform notifications.
+- Configure website settings.
+- Configure the platform's base currency.
+- Manage exchange rate configuration.
+- Monitor store and seller activities.
+
+### 3. Seller Module
+
+The Seller module provides dedicated tools for sellers participating in the platform.
+
+- Seller registration and login.
+- Email OTP verification during registration.
+- Seller application and store connection status.
+- View seller approval, rejection, or blocked status.
+- Seller dashboard with store performance information.
+- Manage products associated with the seller account.
+- Create, edit, and delete products.
+- Manage product images and product information.
+- Configure product prices and stock quantities.
+- Manage product variants, including color and size options.
+- View and manage orders containing seller-owned products.
+- Confirm and process orders associated with the seller's products.
+- Monitor order processing and delivery progress.
+- View and handle product return requests.
+- View customer information related to purchases.
+- View product reviews and ratings.
+- Reply to customer reviews.
+- Manage seller profile and account settings.
+- View store-related notifications.
+
+Seller permissions are restricted to products and orders associated with the seller's approved store assignment. Product ownership is used to determine which account is responsible for processing an order.
+
+### 4. Delivery Partner Module
+
+The Delivery Partner module supports delivery personnel in managing assigned delivery and return operations.
+
+- Delivery partner registration and login.
+- Email-based OTP verification during registration.
+- Delivery partner dashboard.
+- View delivery statistics and assigned tasks.
+- Apply to connect with available stores.
+- View store application and approval status.
+- Browse available delivery tasks.
+- View order and customer delivery information.
+- Accept and manage assigned delivery tasks.
+- Confirm order pickup.
+- Update delivery progress and order statuses.
+- Confirm successful delivery.
+- Upload images as delivery evidence.
+- Scan or verify delivery-related information where supported.
+- View delivery history.
+- Handle return pickup assignments.
+- Confirm return collection.
+- Upload return pickup evidence.
+- View return-related information.
+- Manage delivery partner profile and account settings.
+- View notifications and delivery-related updates.
+
+## Authentication and Notification
+
+The application provides authentication and communication functions across its four user roles.
+
+- Role-based authentication for customers, administrators, sellers, and delivery partners.
+- Email-based OTP verification during registration.
+- OTP-based password recovery.
+- Dedicated login interfaces for administrator, seller, and delivery partner accounts.
+- Authentication guards for different user roles.
 - Middleware protection for role-specific routes.
-- Email notifications for registration, orders, returns, and delivery assignments.
-- Server-Sent Events (SSE) for real-time notification updates.
+- Account and permission validation.
+- Email notifications for important account and order activities.
+- Notifications for order updates, return requests, and delivery assignments.
+- Periodic notification updates for the application's user interfaces.
 
-## Payment and Currency
+## Payment and Currency Management
 
-The application integrates two payment services:
+### Stripe Payment Integration
 
-- **Stripe:** Card payment processing through the Payment Intents API.
-- **PayPal:** PayPal checkout and payment capture.
+The application integrates Stripe for online payment processing.
 
-Additional payment-related functions include refund processing and configurable currency conversion using an exchange rate API.
+- Stripe Payment Intents API integration.
+- Secure payment processing through Stripe.
+- Server-side payment verification.
+- Order creation associated with successful payments.
+- Payment information tracking.
+- Order cancellation and refund management.
+- Payment and refund status tracking.
+
+### Currency Management
+
+The platform supports configurable currency settings and exchange rate conversion.
+
+- Configure the platform's base currency.
+- Retrieve exchange rates through an exchange rate API.
+- Convert product prices for supported currencies.
+- Display prices using the configured currency.
+- Maintain previously stored order amounts while updating currency display settings.
 
 ## Technology Stack
 
-| Layer | Technology |
-|---|---|
-| Backend | Laravel 12, PHP 8.2+ |
-| Frontend | Blade Templates, HTML, CSS, JavaScript |
-| CSS Framework | Tailwind CSS 4 |
-| Database | MySQL 8 |
-| Build Tool | Vite 7 |
-| Payment Services | Stripe, PayPal |
-| Real-Time Communication | Server-Sent Events (SSE) |
-| Email | Laravel Mail, SMTP |
-| Queue | Laravel Database Queue |
+### Backend
 
-## Project Structure
+| Technology | Purpose |
+|---|---|
+| PHP 8.2+ | Server-side programming language |
+| Laravel 12 | Backend framework and application architecture |
+| Laravel Eloquent ORM | Database interaction and relationship management |
+| Laravel Middleware | Authentication and role-based access control |
+| Laravel Mail | Email communication and OTP delivery |
+| Laravel Notifications | Application notification management |
+| Laravel Database Queue | Background job processing |
+
+### Frontend
+
+| Technology | Purpose |
+|---|---|
+| Blade Templates | Server-rendered application interfaces |
+| HTML5 | Web page structure |
+| CSS3 | Interface styling |
+| JavaScript | Client-side interactions and dynamic functionality |
+| Tailwind CSS 4 | Utility-first CSS framework |
+| Vite 7 | Frontend asset bundling and development server |
+| Poppins | Interface typography |
+
+### Database and External Services
+
+| Technology | Purpose |
+|---|---|
+| MySQL 8 | Relational database management |
+| Stripe | Online payment processing |
+| ExchangeRate-API | Currency exchange rate information |
+| SMTP | Email delivery service |
+
+## Repository Structure
+
+The repository contains the Laravel backend, frontend resources, database migrations, and application assets in a single project.
 
 ```text
-e-com/
+e-commerce-website/
+│
 ├── app/
 │   ├── Console/
 │   ├── Helpers/
@@ -94,76 +250,123 @@ e-com/
 │   ├── Notifications/
 │   ├── Providers/
 │   └── Traits/
+│
 ├── bootstrap/
+│
 ├── config/
+│
 ├── database/
 │   ├── migrations/
-│   └── seeders/
+│   ├── seeders/
+│   └── factories/
+│
 ├── public/
 │   ├── images/
 │   ├── lottie/
 │   ├── media/
 │   └── sounds/
+│
 ├── resources/
 │   ├── css/
 │   ├── js/
 │   └── views/
+│       ├── admin/
+│       ├── delivery/
+│       ├── seller/
+│       └── layouts/
+│
 ├── routes/
-├── screenshots/
+│   └── web.php
+│
 ├── storage/
-├── tests/
-├── ecommerce_db.sql
+│
+│
+├── .env.example
+├── artisan
 ├── composer.json
 ├── package.json
+├── package-lock.json
 └── vite.config.js
 ```
 
 ## Installation and Setup
 
-### Prerequisites
+### 1. Prerequisites
+
+Install the following software before setting up the project.
 
 | Requirement | Version |
 |---|---|
+| Operating System | Windows 10/11 or compatible OS |
 | PHP | 8.2 or later |
+| Laravel | 12.x |
 | Composer | 2.x |
 | Node.js | 18 or later |
 | npm | 9 or later |
 | MySQL | 8.0 or later |
+| Git | Latest stable version |
+| MySQL Workbench | Recommended for database management |
+| XAMPP | Recommended for local PHP and MySQL development |
 
-PHP extensions required by Laravel and the installed dependencies should also be enabled.
+Ensure that the required PHP extensions are enabled, including OpenSSL, PDO, PDO MySQL, Mbstring, Fileinfo, Ctype, JSON, and XML.
 
-### 1. Clone the Repository
+Verify the installed versions:
 
 ```bash
-git clone https://github.com/TrinhDuongGiang/e-commerce-website.git 
-cd e-com
+php -v
+composer -V
+node -v
+npm -v
+mysql --version
 ```
 
-### 2. Install Dependencies
+### 2. Clone the Repository
 
-Install PHP dependencies:
+Clone the project from GitHub:
+
+```bash
+git clone https://github.com/TrinhDuongGiang/e-commerce-website.git
+```
+
+Navigate to the project directory:
+
+```bash
+cd e-commerce-website
+```
+
+### 3. Backend Setup
+
+The backend is developed using Laravel 12 and PHP.
+
+**Step 1: Install PHP dependencies.**
 
 ```bash
 composer install
 ```
 
-Install frontend dependencies:
+**Step 2: Create the local environment file.**
 
-```bash
-npm install
+On Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-### 3. Configure the Environment
+On macOS or Linux:
 
-Create a `.env` file in the project root and configure the application environment.
+```bash
+cp .env.example .env
+```
 
-Generate the application key:
+**Step 3: Generate the Laravel application key.**
 
 ```bash
 php artisan key:generate
 ```
 
-Configure the database connection:
+**Step 4: Configure the database connection.**
+
+Open the `.env` file and configure the MySQL connection:
 
 ```env
 DB_CONNECTION=mysql
@@ -171,78 +374,229 @@ DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=ecommerce_db
 DB_USERNAME=root
-DB_PASSWORD=your_password
+DB_PASSWORD=
 ```
 
-Configure the required payment services, email settings, and exchange rate API credentials in the same environment file.
+Replace the database username and password with the credentials configured on the local MySQL server.
 
-Do not commit `.env` or expose private API credentials.
+**Step 5: Configure the application environment.**
 
-### 4. Set Up the Database
+Set the application URL and environment:
 
-Create a MySQL database named `ecommerce_db`.
+```env
+APP_NAME="Online Shopping Website"
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://localhost:8000
+```
 
-There are two available approaches:
+Configure the required Stripe, email, and exchange rate service credentials according to the application's configuration.
 
-**Option A — Run migrations**
+**Step 6: Clear cached configuration.**
 
 ```bash
-php artisan migrate
+php artisan optimize:clear
 ```
 
-**Option B — Import the provided SQL database**
+### 4. Frontend Setup
+
+The frontend is integrated into the Laravel application using Blade Templates, JavaScript, Tailwind CSS, and Vite.
+
+**Step 1: Install frontend dependencies.**
 
 ```bash
-mysql -u root -p ecommerce_db < ecommerce_db.sql
+npm install
 ```
 
-The SQL dump provides an alternative database initialization method. Use the approach appropriate for the database state.
-
-### 5. Build Frontend Assets
-
-```bash
-npm run build
-```
-
-For frontend development:
+**Step 2: Start the Vite development server.**
 
 ```bash
 npm run dev
 ```
 
-### 6. Start the Application
+Vite monitors frontend resources and automatically rebuilds assets when source files are modified.
 
-Run the Laravel development server:
+For a production asset build, run:
+
+```bash
+npm run build
+```
+
+### 5. Database Configuration
+
+The application uses MySQL as its relational database management system.
+
+**Step 1: Create the database.**
+
+Open MySQL Workbench and execute:
+
+```sql
+CREATE DATABASE ecommerce_db
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_unicode_ci;
+```
+
+**Step 2: Initialize the database.**
+
+There are two available approaches.
+
+**Option A — Run Laravel migrations**
+
+```bash
+php artisan migrate
+```
+
+This creates the database tables based on the migration files included in the project.
+
+**Option B — Import an existing SQL database backup**
+
+If an SQL database backup is available, it can be imported using MySQL Workbench:
+
+1. Open MySQL Workbench and connect to the local MySQL server.
+2. Select **Server → Data Import**.
+3. Choose **Import from Self-Contained File**.
+4. Browse and select the SQL backup file.
+5. Select or create the target schema `ecommerce_db`.
+6. Start the import process.
+
+Alternatively, use the MySQL command line:
+
+```bash
+mysql -u root -p ecommerce_db < ecommerce_db.sql
+```
+
+Use either migrations or an existing database dump as appropriate. Avoid importing a complete database dump into an already initialized database without checking for existing tables and data.
+
+### 6. Environment Configuration
+
+The `.env` file contains local application settings and external service credentials.
+
+The following table describes the main configuration areas:
+
+| Configuration | Description |
+|---|---|
+| `APP_NAME` | Application name |
+| `APP_ENV` | Application environment |
+| `APP_KEY` | Laravel encryption key |
+| `APP_URL` | Application base URL |
+| `DB_CONNECTION` | Database driver |
+| `DB_HOST` | MySQL server address |
+| `DB_PORT` | MySQL server port |
+| `DB_DATABASE` | Database name |
+| `DB_USERNAME` | Database username |
+| `DB_PASSWORD` | Database password |
+| Stripe credentials | Required for online payment integration |
+| Mail configuration | Required for OTP and email notifications |
+| Exchange rate API credentials | Required for exchange rate retrieval |
+
+Refer to the application's `.env.example` and configuration files for the exact environment variable names and required values.
+
+Do not commit `.env` files or expose private API credentials in the repository.
+
+## Running the Application
+
+The Laravel backend and Vite frontend run in separate terminal sessions during local development.
+
+### Terminal 1 — Start the Laravel Backend
+
+Navigate to the project root directory:
+
+```bash
+cd e-commerce-website
+```
+
+Start the Laravel development server:
 
 ```bash
 php artisan serve
 ```
 
-Start the queue worker in a separate terminal:
+By default, the application is available at:
+
+```text
+http://127.0.0.1:8000
+```
+
+### Terminal 2 — Start the Frontend Development Server
+
+Open another terminal in the project root directory:
+
+```bash
+cd e-commerce-website
+```
+
+Start Vite:
+
+```bash
+npm run dev
+```
+
+Vite provides frontend asset compilation and hot module replacement during development.
+
+### Terminal 3 — Start the Queue Worker
+
+If background jobs are required, open another terminal and run:
 
 ```bash
 php artisan queue:listen
 ```
 
-The application can then be accessed through the local development server.
+Ensure that the queue connection is configured correctly in `.env`.
+
+### Production Frontend Build
+
+To compile optimized frontend assets:
+
+```bash
+npm run build
+```
+
+The compiled assets are generated in the `public/build/` directory.
 
 ## Application Access
 
+After starting the Laravel development server, the following interfaces can be accessed locally:
+
 | Interface | Local URL |
 |---|---|
-| Storefront | `http://localhost:8000` |
+| Customer Storefront | `http://localhost:8000` |
 | Administrator | `http://localhost:8000/admin/sign-in` |
 | Seller | `http://localhost:8000/seller/sign-in` |
 | Delivery Partner | `http://localhost:8000/delivery/sign-in` |
 
+Access to each management interface requires an account with the corresponding role and permissions.
+
+## Security
+
+The application uses several mechanisms to protect user accounts, application resources, and sensitive information.
+
+- Role-based authentication and authorization.
+- Middleware protection for restricted routes.
+- Email OTP verification during registration.
+- OTP-based password recovery.
+- Server-side request validation.
+- Database relationships and constraints.
+- Protected application configuration through environment variables.
+- Server-side payment verification.
+
+To maintain application security:
+
+- Never commit `.env` files.
+- Never expose Stripe secret keys or private API credentials.
+- Do not publish database backups containing real customer information.
+- Use secure passwords for database and application accounts.
+- Configure production services with appropriate security settings.
+
 ## Project Scope and Limitations
 
-This project is developed as an academic implementation of a multi-vendor e-commerce website. It demonstrates the integration of common online shopping processes, role-based management, payment services, and delivery operations.
+This project is developed as an academic implementation of an Online Shopping Website. It demonstrates the design and integration of common e-commerce operations, including product management, customer shopping activities, online payments, seller operations, order processing, delivery management, and product returns.
 
-Although the application includes several integrated functions, its current implementation is intended for learning, experimentation, and demonstration purposes rather than direct production deployment.
+The system provides dedicated interfaces for customers, administrators, sellers, and delivery partners. It also demonstrates the integration of third-party services for payment processing, email communication, and currency exchange rate retrieval.
+
+The current implementation is intended for academic learning, experimentation, and demonstration purposes rather than direct production deployment.
 
 Actual payment processing, email delivery, and external API functions require valid service credentials and appropriate configuration.
 
-## License
+---
 
-Refer to the repository's license information, if provided.
+**Repository:** [Online Shopping Website](https://github.com/TrinhDuongGiang/e-commerce-website)
